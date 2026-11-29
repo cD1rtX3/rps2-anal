@@ -560,9 +560,30 @@ const getNotation = (move) => move.piece
 const getMoveNumeric
 	= (move) => move.px | (move.py << 4) | (move.tx << 8) | (move.ty << 12);
 
-const navigateToMove = (variation_id, idx, don_t_animate) => {
-	document.getElementById(`${current_variation_id}:${current_history_idx}`)
-		?.removeAttribute('active');
+/**
+ * Gets the board at a certain move in the move tree.
+ *
+ * @param variation_id The ID of the variation.
+ * @param idx The index into the variation.
+ * @param apply_to_real_board Whether we should apply the moves to the actual
+ *     board.
+ *
+ * @return If `apply_to_real_board` is false, the board at that move. If
+ *     `apply_to_real_board` is instead true, an array of where the existing
+ *     pieces went after the operation, or −1 if the piece didn't exist before.
+ */
+const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
+	const board_before = apply_to_real_board ? board : new Int8Array(board);
+	let variation_id_before, variation_before, history_idx_before,
+		rule50_before, fullmove_before, red_to_move_before;
+	if (!apply_to_real_board) {
+		variation_id_before = current_variation_id;
+		variation_before = current_variation;
+		history_idx_before = current_history_idx;
+		rule50_before = rule50;
+		fullmove_before = current_fullmove;
+		red_to_move_before = red_to_move;
+	}
 
 	if (variation_id !== '0' && idx === 0) {
 		const header = move_history[variation_id][0];
@@ -602,10 +623,9 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 		}
 	}
 
-	const should_animate = !don_t_animate && !matchMedia('(prefers-reduced-motion)').matches;
 	// In order to animate, we need to know where the pieces came from.
 	let old_from_new;
-	if (should_animate) {
+	if (apply_to_real_board) {
 		old_from_new = new Int8Array(81).map((_, i) => board[i] ? i : -1);
 	}
 
@@ -614,7 +634,7 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 		if (typeof(item) !== 'object') {
 			return;
 		}
-		if (should_animate) {
+		if (apply_to_real_board) {
 			const old = 9 * item.py + item.px;
 			old_from_new[9 * item.ty + item.tx] = old_from_new[old];
 			old_from_new[old] = -1;
@@ -632,7 +652,7 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 		if (typeof(item) !== 'object') {
 			return;
 		}
-		if (should_animate) {
+		if (apply_to_real_board) {
 			const old = 9 * item.ty + item.tx;
 			old_from_new[9 * item.py + item.px] = old_from_new[old];
 			old_from_new[old] = -1;
@@ -675,7 +695,27 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 			stepForward();
 		}
 	}
-	adjudication = current_variation[current_history_idx].adjudication;
+	if (apply_to_real_board) {
+		adjudication = current_variation[current_history_idx].adjudication;
+		return old_from_new;
+	}
+	current_variation_id = variation_id_before;
+	current_variation = variation_before;
+	current_history_idx = history_idx_before;
+	rule50 = rule50_before;
+	current_fullmove = fullmove_before;
+	red_to_move = red_to_move_before;
+	const board_after = board;
+	board = board_before;
+	return board_after;
+};
+
+const navigateToMove = (variation_id, idx, don_t_animate) => {
+	document.getElementById(`${current_variation_id}:${current_history_idx}`)
+		?.removeAttribute('active');
+
+	const should_animate = !don_t_animate && !matchMedia('(prefers-reduced-motion)').matches;
+	const old_from_new = getBoardAtMove(variation_id, idx, true);
 
 	[...document.getElementsByClassName('crown')].forEach((el) => el.remove());
 	setUpBoard();
