@@ -1,3 +1,5 @@
+const ONCE = {once: true};
+
 //#region Navigation
 
 let was_click = false;
@@ -16,6 +18,7 @@ document.getElementById('to-moves').addEventListener('click', (e) => {
 //#endregion
 //#region Setup
 
+/** @param {Event} e */
 const preventDefault = (e) => e.preventDefault();
 document.getElementById('board').addEventListener(
 	'contextmenu',
@@ -28,32 +31,41 @@ const SCISSORS = 3;
 const BLUE = 0;
 const RED = 4;
 
-// 97 is 'a', and 49 is '1'.
-const getSquareName = (x, y) => String.fromCharCode(97 + x, 49 + y);
-const getNamedSquare = (name) => ({
-	x: name.charCodeAt(0) - 97,
-	y: name.charCodeAt(1) - 49,
-});
+/** @param {number} n */
+const getSquareName = (n) => String.fromCharCode(
+	// 97 is 'a', and 49 is '1'.
+	97 + n % 9,
+	49 + Math.floor(n / 9)
+);
 
-const getStartpos = () => new Int8Array(JSON.parse('[\
-	0,0,0,0,0,0,0,0,0,\
-	0,0,0,1,2,0,0,0,0,\
-	0,0,1,2,3,0,0,0,0,\
-	0,1,2,3,0,0,0,0,0,\
-	0,2,3,0,0,0,7,6,0,\
-	0,0,0,0,0,7,6,5,0,\
-	0,0,0,0,7,6,5,0,0,\
-	0,0,0,0,6,5,0,0,0,\
-	0,0,0,0,0,0,0,0,0\
+/** @param {string} name */
+const getNamedSquare = (name) => (
+	// 538 is 9 * '1' + 'a'.
+	name.charCodeAt(0) + 9 * name.charCodeAt(1) - 538
+);
+
+const getStartpos = () => new Int8Array(JSON.parse('[ \
+	0, 0, 0, 0, 0, 0, 0, 0, 0, \
+	0, 0, 0, 1, 2, 0, 0, 0, 0, \
+	0, 0, 1, 2, 3, 0, 0, 0, 0, \
+	0, 1, 2, 3, 0, 0, 0, 0, 0, \
+	0, 2, 3, 0, 0, 0, 7, 6, 0, \
+	0, 0, 0, 0, 0, 7, 6, 5, 0, \
+	0, 0, 0, 0, 7, 6, 5, 0, 0, \
+	0, 0, 0, 0, 6, 5, 0, 0, 0, \
+	0, 0, 0, 0, 0, 0, 0, 0, 0 \
 ]'));
 /** The current pieces on the board, by row (*y*), then by column (*x*). */
 let board = getStartpos();
 let red_to_move = false;
 let current_fullmove = 1;
 let rule50 = 0;
+/** @type {number=} */
 let adjudication;
-const empty_move_tree = '{"0":[{"from_idx":0,"depth":0}]}';
+// TODO: add useful @type
 /**
+ * @type {Object}
+ *
  * A map from numeric variation IDs to arrays of moves. The zeroth element of
  * each array is an object in the form `{depth, from, from_idx}`, where `depth`
  * is the node's depth, `from` is the ID of the parent (or `undefined` if there
@@ -61,15 +73,15 @@ const empty_move_tree = '{"0":[{"from_idx":0,"depth":0}]}';
  * node is the root or the location in the parent this variation is mentioned if
  * it isn't.
  *
- * Each subsequent element of the arrays is an object in the form `{piece, px,
- * py, tx, ty, captured, rule50_before}`, where `piece` is a string identifying
- * the moved piece, `px` and `py` are the coörds of the start square, `tx` and
- * `ty` are the coörds of the target square, `captured` is the piece which was
- * captured or zero if no piece was captured, and `rule50_before` is the
- * 100-move rule value before this move.
+ * Each subsequent element of the arrays is an object in the form `{piece,
+ * numeric, captured}`, where `piece` is a string identifying the moved piece,
+ * `numeric` is the move in numeric form, and `captured` is the piece which was
+ * captured or zero if no piece was captured. Each element of each move array
+ * past the first along with the zeroth element of the root also has a field
+ * named `rule50`, which is the 100-move rule value after that move.
  *
  * Each element of each move array past the first along with the zeroth element
- * of the root, may additionally have fields called `variations`, `eval_time`,
+ * of the root may additionally have fields called `variations`, `eval_time`,
  * and/or `eval`. If present: `variations` is a list of pairs `[move, id]` of
  * variations which can be branched into instead of the next move, where `move`
  * is the numeric form of the played move, and `id` is the id of the variation
@@ -83,11 +95,22 @@ const empty_move_tree = '{"0":[{"from_idx":0,"depth":0}]}';
  * The last move in a variation may have a field called `adjudication`, which,
  * if present, is the adjudication of the game after that move, with 1 being a
  * blue win, 0 being a draw, and −1 being a red win.
+ *
+ * The zeroth element of the root has a field called `fen`, which is the FEN
+ * representation of the starting position.
  */
-let move_history = JSON.parse(empty_move_tree);
+let move_history = JSON.parse('{ \
+	"0": [{ \
+		"depth": 0, \
+		"fen": "9/3RP4/2RPS4/1RPS5/1PS3sp1/5spr1/4spr2/4pr3/9 b 0 1", \
+		"from_idx": 0, \
+		"rule50": 0 \
+	}] \
+}');
+let chapters = [move_history];
 /** The ID of the variation we are in. */
 let current_variation_id = '0';
-/** A reference to the variation we are in. */
+/** @type {Object[]} A reference to the variation we are in. */
 let current_variation = move_history[current_variation_id];
 /** The index of the previous move in the current variation. */
 let current_history_idx = 0;
@@ -123,6 +146,155 @@ const getFen = () => {
 	// screw you henhen
 	return board_string
 		+ ` ${red_to_move ? 'r' : 'b'} ${rule50} ${current_fullmove}`;
+};
+/**
+ * @param {string} fen_board
+ * @param {Int8Array} board_out
+ */
+const parseFenBoard = (fen_board, board_out) => {
+	const fen_rows = fen_board.split('/');
+	if (fen_rows.length !== 9) {
+		return false;
+	}
+	for (const i in fen_rows) {
+		const fen_row = fen_rows[i];
+		const N = fen_row.length;
+		if (N > 9) {
+			return false;
+		}
+		const row = new Int8Array(board_out.buffer, 9 * parseInt(i), 9);
+		let was_gap = false;
+		let pos = 0;
+		for (let j = 0; j < N; j++) {
+			if (pos >= 9) {
+				return false;
+			}
+			const c = fen_row.charCodeAt(j);
+			if (49 <= c && c <= 57) {
+				if (was_gap) {
+					return false;
+				}
+				const next_pos = pos + c - 48;
+				if (next_pos > 9) {
+					return false;
+				}
+				was_gap = true;
+				row.fill(0, pos, next_pos);
+				pos = next_pos;
+				continue;
+			}
+			was_gap = false;
+			switch (c) {
+				default:
+					return false;
+				case 82:
+					row[pos] = BLUE|ROCK;
+					break;
+				case 80:
+					row[pos] = BLUE|PAPER;
+					break;
+				case 83:
+					row[pos] = BLUE|SCISSORS;
+					break;
+				case 114:
+					row[pos] = RED|ROCK;
+					break;
+				case 112:
+					row[pos] = RED|PAPER;
+					break;
+				case 115:
+					row[pos] = RED|SCISSORS;
+			}
+			pos++;
+		}
+		if (pos !== 9) {
+			return false;
+		}
+	}
+	return true;
+};
+const re_int = /^[+-]?[0-9]+$/;
+/** @param {string} fen */
+window.loadFen = (fen) => {
+	const tokens = fen.split(' ');
+	if (tokens.length < 2 || tokens.length > 4 || tokens[1].length !== 1) {
+		return false;
+	}
+
+	const parsed_board = new Int8Array(81);
+	if (!parseFenBoard(tokens[0], parsed_board)) {
+		return false;
+	}
+
+	/** @type {boolean=} */
+	let parsed_red_to_move;
+	switch (tokens[1].charCodeAt(0)) {
+		default:
+			return false;
+		case 98:
+			parsed_red_to_move = false;
+			break;
+		case 114:
+			parsed_red_to_move = true;
+	}
+
+	let parsed_rule50 = 0;
+	if (tokens.length >= 3 && tokens[2].match(re_int)) {
+		const value = parseInt(tokens[2]);
+		if (0 <= value && value <= 200) {
+			parsed_rule50 = value;
+		}
+	}
+
+	let parsed_fullmove = 1;
+	if (tokens.length >= 4 && tokens[3].match(re_int)) {
+		const value = parseInt(tokens[3]);
+		if (0 <= value && value <= 1901) {
+			parsed_fullmove = value || 1;
+		}
+	}
+
+	board = parsed_board;
+	red_to_move = parsed_red_to_move;
+	current_fullmove = parsed_fullmove;
+	rule50 = parsed_rule50;
+
+	move_history = {
+		'0': [{
+			depth: 0,
+			// We want to make sure the included FEN has all the fields.
+			fen: `${tokens[0]} ${tokens[1]} ${parsed_rule50} ${parsed_fullmove}`,
+			from_idx: 2 * (current_fullmove - 1) + Number(red_to_move),
+			rule50: parsed_rule50,
+		}]
+	}
+	current_variation_id = '0';
+	current_variation = move_history[current_variation_id];
+	current_history_idx = 0;
+	printMoves();
+	navigateToMove('0', 0, true);
+	return true;
+};
+
+/** @param {number} idx */
+const loadChapter = (idx) => {
+	move_history = chapters[idx];
+	current_variation_id = '0';
+	current_variation = move_history[current_variation_id];
+	current_history_idx = 0;
+
+	/**
+	 * @type {{fen: string, from_idx: number, rule50: number, adjudication: number=}}
+	 */
+	const current = current_variation[0];
+	parseFenBoard(current.fen.slice(0, current.fen.indexOf(' ')), board);
+	red_to_move = !!(current.from_idx & 1);
+	current_fullmove = 1 + (current.from_idx >> 1);
+	rule50 = current.rule50;
+	adjudication = current.adjudication;
+
+	printMoves();
+	navigateToMove('0', 0, true);
 };
 
 const setSide = () => {
@@ -166,24 +338,30 @@ const setSide = () => {
 	);
 }
 const board_element = document.getElementById('board');
-let active_piece = null;
+/** @type {HTMLElement=} */
+let active_piece = undefined;
 let drag_origin_x = 0;
 let drag_origin_y = 0;
-let active_square = {element: null};
+/**
+ * @type {{x: number=, y: number=, clicked: boolean=, element: HTMLElement=}}
+ */
+let active_square = {};
 
+/** @param {MouseEvent} e */
 const dragStart = (e) => {
 	if (e.button !== 0) {
 		return;
 	}
+	/** @type {HTMLElement} */
 	const parent = e.currentTarget.parentElement;
-	const {x, y} = getNamedSquare(parent.id);
-	if (!(board[9 * y + x] & 4) === red_to_move) {
+	const origin = getNamedSquare(parent.id);
+	if (!(board[origin] & 4) === red_to_move) {
 		return;
 	}
 	if (active_square.element !== parent) {
 		clearActiveSquare();
-		active_square.x = x;
-		active_square.y = y;
+		active_square.x = origin % 9;
+		active_square.y = Math.floor(origin / 9);
 		drawLegals();
 	}
 	active_square.element = parent;
@@ -201,7 +379,7 @@ const setUpBoard = () => {
 	for (let y = 9; y-- > 0;) {
 		for (let x = 0; x < 9; x++) {
 			const piece = board[9 * y + x];
-			const cell_name = getSquareName(x, y);
+			const cell_name = getSquareName(9 * y + x);
 			board_html
 				+= `<div class="cell" id="${cell_name}">`
 					+ (
@@ -215,13 +393,13 @@ const setUpBoard = () => {
 							: ''
 					) + (
 						x === 8
-							? '<svg class="row coord" viewBox="0 0 1 1">'
+							? '<svg class="row coord" viewBox="0 0 1 1" aria-hidden="true">'
 								+ `<text x="1" y="0">${cell_name[1]}</text>`
 							+ '</svg>'
 							: ''
 					) + (
 						y === 0
-							? '<svg class="column coord" viewBox="0 0 1 1">'
+							? '<svg class="column coord" viewBox="0 0 1 1" aria-hidden="true">'
 								+ `<text x="0" y="1">${cell_name[0]}</text>`
 							+ '</svg>'
 							: ''
@@ -234,26 +412,29 @@ const setUpBoard = () => {
 		}
 	}
 	board_element.innerHTML = board_html;
-	Array.prototype.forEach.call(document.getElementsByClassName('cell'), (el) => {
-		el.addEventListener('click', (e) => {
-			if (e.button !== 0 || active_piece || !active_square.clicked) {
-				return;
-			}
-			const {x: tx, y: ty} = getNamedSquare(el.id);
-			if (tx < 0 || tx > 8 || ty < 0 || ty > 8) {
-				return;
-			}
-			const {x: px, y: py} = active_square;
-			if (px === tx && py === ty) {
-				return;
-			}
-			clearActiveSquare();
-			movePiece(px, py, tx, ty, false);
-		})
-	});
-	Array.prototype.forEach.call(document.getElementsByClassName('piece'), (el) => {
-		el.addEventListener('mousedown', dragStart);
-	});
+	Array.prototype.forEach.call(
+		document.getElementsByClassName('cell'),
+		/** @param {HTMLElement} el */
+		(el) => {
+			el.addEventListener('click', (e) => {
+				if (e.button !== 0 || active_piece || !active_square.clicked) {
+					return;
+				}
+				const target = getNamedSquare(el.id);
+				const origin = 9 * active_square.y + active_square.x;
+				if (origin === target) {
+					return;
+				}
+				clearActiveSquare();
+				movePiece(origin, target, false);
+			});
+		}
+	);
+	Array.prototype.forEach.call(
+		document.getElementsByClassName('piece'),
+		/** @param {HTMLElement} el */
+		(el) => {el.addEventListener('pointerdown', dragStart);}
+	);
 	setSide();
 };
 setUpBoard();
@@ -263,23 +444,26 @@ setSide();
 //#region Context menu
 
 const cursor_anchor = document.getElementById('cursor-anchor');
+/** @param {PointerEvent} e */
 const updateCursorAnchor = (e) => {
 	cursor_anchor.style.cssText
 		= `left: ${e.clientX - 1}px; top: ${e.clientY - 1}px;`;
 };
 
+/** @type {{variation: Object[]=, variation_id: string=, idx: number=}} */
 const sel_move = {};
 
-let current_ctxmenu = null;
+/** @type {HTMLElement=} */
+let current_ctxmenu;
 const clearCurrentCtxmenu = () => {
 	sel_move.variation = undefined;
 	sel_move.variation_id = undefined;
 	sel_move.idx = undefined;
-	if (!current_ctxmenu) {
+	if (current_ctxmenu === undefined) {
 		return;
 	}
 	current_ctxmenu.removeAttribute('style');
-	current_ctxmenu = null;
+	current_ctxmenu = undefined;
 };
 
 const moves_ctxmenu = document.getElementById('moves-ctxmenu');
@@ -295,11 +479,16 @@ const vm_down    = document.getElementById('vm-down');
 const vm_bottom  = document.getElementById('vm-bottom');
 const vm_del     = document.getElementById('vm-del');
 
+/**
+ * @param {HTMLElement} menu
+ * @return {(e: PointerEvent) => void}
+ */
 const menuCallback = (menu) => (e) => {
-	e.currentTarget.blur();
 	if (!CSS.supports('position-anchor', '--cursor-anchor')) {
 		return;
 	}
+
+	e.currentTarget.blur();
 	e.preventDefault();
 	if (current_ctxmenu === menu) {
 		clearCurrentCtxmenu();
@@ -307,7 +496,7 @@ const menuCallback = (menu) => (e) => {
 	}
 	clearCurrentCtxmenu();
 	current_ctxmenu = menu;
-	updateCursorAnchor(e);
+
 	prepare_menu: do {
 		if (menu !== moves_ctxmenu && menu !== vmoves_ctxmenu) {
 			break prepare_menu;
@@ -326,6 +515,7 @@ const menuCallback = (menu) => (e) => {
 		} else {
 			vm_to_main.removeAttribute('style');
 		}
+		/** @type {[number, string][]} */
 		const siblings = move_history[header.from][header.from_idx].variations;
 		const sibling_count = siblings.length;
 		if (sibling_count <= 1) {
@@ -359,10 +549,22 @@ const menuCallback = (menu) => (e) => {
 			vm_bottom.removeAttribute('style');
 		}
 	} while (false);
+
+	updateCursorAnchor(e);
+	// Move the element so it's next when navigating with Tab.
+	menu.remove();
+	e.currentTarget.appendChild(menu);
 	menu.style.cssText = 'display: block;';
 };
+/** @param {Event} e */
 const stopPropagation = (e) => e.stopPropagation();
 
+/**
+ * @param {string} id
+ * @param {number} idx
+ * @param {string} base_id
+ * @param {number} base_idx
+ */
 const freeVariationSince = (id, idx, base_id, base_idx) => {
 	if (id === current_variation_id) {
 		// THIS PLACE 'BOUT TO—
@@ -417,12 +619,14 @@ const deleteFromHere = (e) => {
 	printMoves();
 	clearCurrentCtxmenu();
 };
-m_del.addEventListener('mouseup', deleteFromHere);
-vm_del.addEventListener('mouseup', deleteFromHere);
+m_del.addEventListener('pointerup', deleteFromHere);
+m_del.addEventListener('click', deleteFromHere);
+vm_del.addEventListener('pointerup', deleteFromHere);
+vm_del.addEventListener('click', deleteFromHere);
 
 moves_ctxmenu.addEventListener('contextmenu', preventDefault);
-moves_ctxmenu.addEventListener('mousedown', stopPropagation);
-m_force_var.addEventListener('mouseup', (e) => {
+moves_ctxmenu.addEventListener('pointerdown', stopPropagation);
+const forceVariationClicked = (e) => {
 	if (e.button !== 0 && e.button !== 2) {
 		return;
 	}
@@ -448,32 +652,46 @@ m_force_var.addEventListener('mouseup', (e) => {
 	}
 	printMoves();
 	clearCurrentCtxmenu();
-});
+};
+m_force_var.addEventListener('pointerup', forceVariationClicked);
+m_force_var.addEventListener('click', forceVariationClicked);
 
 vmoves_ctxmenu.addEventListener('contextmenu', preventDefault);
-vmoves_ctxmenu.addEventListener('mousedown', stopPropagation);
+vmoves_ctxmenu.addEventListener('pointerdown', stopPropagation);
 const promoteVariation = () => {
 	const header = sel_move.variation[0];
+	/** @type {string} */
 	const from = header.from;
+	/** @type {Object[]} */
 	const parent = move_history[from];
+	/** @type {number} */
 	const from_idx = header.from_idx;
 	const our_moves = sel_move.variation.splice(1);
-	our_moves.forEach((v) => v.variations?.forEach((w) => {
-		const w_header = move_history[w[1]][0];
-		w_header.from = from;
-		w_header.from_idx += from_idx;
-	}));
+	our_moves.forEach((v) => v.variations?.forEach(
+		/** @param {[number, string]} w */
+		(w) => {
+			/** @type {Object} */
+			const w_header = move_history[w[1]][0];
+			w_header.from = from;
+			w_header.from_idx += from_idx;
+		}
+	));
 	if (parent.length > from_idx + 1) {
 		const parent_moves = parent.splice(from_idx + 1);
-		parent_moves.forEach((v) => v.variations?.forEach((w) => {
-			const w_header = move_history[w[1]][0];
-			w_header.from = sel_move.variation_id;
-			w_header.from_idx -= from_idx;
-		}));
+		parent_moves.forEach((v) => v.variations?.forEach(
+			/** @param {[number, string]} w */
+			(w) => {
+				/** @type {Object} */
+				const w_header = move_history[w[1]][0];
+				w_header.from = sel_move.variation_id;
+				w_header.from_idx -= from_idx;
+			}
+		));
 		parent[from_idx].variations.find((v) => v[1] === sel_move.variation_id)[0]
 			= getMoveNumeric(parent_moves[0]);
 		sel_move.variation.push(...parent_moves);
 	} else {
+		/** @type {[number, string][]} */
 		const siblings = parent[from_idx].variations;
 		if (siblings.length === 1) {
 			parent[from_idx].variations = undefined;
@@ -498,14 +716,18 @@ const promoteVariation = () => {
 	sel_move.variation = parent;
 	sel_move.idx += from_idx;
 };
-vm_promote.addEventListener('mouseup', (e) => {
+/** @param {PointerEvent} e */
+const promoteVariationClicked = (e) => {
 	if (e.button !== 0 && e.button !== 2) {
 		return;
 	}
 	promoteVariation();
 	clearCurrentCtxmenu();
-});
-vm_to_main.addEventListener('mouseup', (e) => {
+};
+vm_promote.addEventListener('pointerup', promoteVariationClicked);
+vm_promote.addEventListener('click', promoteVariationClicked);
+/** @param {PointerEvent} e */
+const toMainClicked = (e) => {
 	if (e.button !== 0 && e.button !== 2) {
 		return;
 	}
@@ -513,12 +735,16 @@ vm_to_main.addEventListener('mouseup', (e) => {
 		promoteVariation();
 	}
 	clearCurrentCtxmenu();
-});
+};
+vm_to_main.addEventListener('pointerup', toMainClicked);
+vm_to_main.addEventListener('click', toMainClicked);
+/** @param {PointerEvent} e */
 const moveVariation = (e) => {
 	if (e.button !== 0 && e.button !== 2) {
 		return;
 	}
 	const header = sel_move.variation[0];
+	/** @type {[number, string][]} */
 	const siblings = move_history[header.from][header.from_idx].variations;
 	const sel_idx = siblings.findIndex((v) => v[1] === sel_move.variation_id);
 	const item = siblings[sel_idx];
@@ -546,53 +772,51 @@ const moveVariation = (e) => {
 	printMoves();
 	clearCurrentCtxmenu();
 };
-vm_top.addEventListener('mouseup', moveVariation);
-vm_up.addEventListener('mouseup', moveVariation);
-vm_down.addEventListener('mouseup', moveVariation);
-vm_bottom.addEventListener('mouseup', moveVariation);
+vm_top.addEventListener('pointerup', moveVariation);
+vm_top.addEventListener('click', moveVariation);
+vm_up.addEventListener('pointerup', moveVariation);
+vm_up.addEventListener('click', moveVariation);
+vm_down.addEventListener('pointerup', moveVariation);
+vm_down.addEventListener('click', moveVariation);
+vm_bottom.addEventListener('pointerup', moveVariation);
+vm_bottom.addEventListener('click', moveVariation);
 
 //#endregion
 //#region Move history
 
+/** @param {{piece: string, captured: boolean, numeric: number}} move */
 const getNotation = (move) => move.piece
 		+ (move.captured ? 'x' : '')
-		+ getSquareName(move.tx, move.ty);
+		+ getSquareName(move.numeric >> 8);
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} tx
+ * @param {number} ty
+ */
 const getMoveNumeric
-	= (move) => move.px | (move.py << 4) | (move.tx << 8) | (move.ty << 12);
+	= (px, py, tx, ty) => (9 * py + px) | ((9 * ty + tx) << 8);
 
 /**
- * Gets the board at a certain move in the move tree.
- *
- * @param variation_id The ID of the variation.
- * @param idx The index into the variation.
- * @param apply_to_real_board Whether we should apply the moves to the actual
- *     board.
- *
- * @return If `apply_to_real_board` is false, the board at that move. If
- *     `apply_to_real_board` is instead true, an array of where the existing
- *     pieces went after the operation, or −1 if the piece didn't exist before.
+ * @param {string} variation_id
+ * @param {number} idx
+ * @param {boolean} don_t_animate
  */
-const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
-	const board_before = apply_to_real_board ? board : new Int8Array(board);
-	let variation_id_before, variation_before, history_idx_before,
-		rule50_before, fullmove_before, red_to_move_before;
-	if (!apply_to_real_board) {
-		variation_id_before = current_variation_id;
-		variation_before = current_variation;
-		history_idx_before = current_history_idx;
-		rule50_before = rule50;
-		fullmove_before = current_fullmove;
-		red_to_move_before = red_to_move;
-	}
+const navigateToMove = (variation_id, idx, don_t_animate) => {
+	document.getElementById(`${current_variation_id}:${current_history_idx}`)
+		?.removeAttribute('active');
 
 	if (variation_id !== '0' && idx === 0) {
+		/** @type {Object} */
 		const header = move_history[variation_id][0];
 		variation_id = header.from;
 		idx = header.from_idx;
 	}
 	let common_ancestor_id = current_variation_id;
 	let variation_common_idx = idx;
+	/** @type {number[]=} */
 	let variation_idx_hist;
+	/** @type {string[]=} */
 	let variation_id_hist;
 	if (variation_id === '0') {
 		common_ancestor_id = '0';
@@ -600,7 +824,9 @@ const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
 		variation_idx_hist = [];
 		variation_id_hist = [];
 		let variation_ancestor_id = variation_id;
+		/** @type {Object} */
 		let c0 = move_history[common_ancestor_id][0];
+		/** @type {Object[]} */
 		let v = move_history[variation_ancestor_id];
 		let v0 = v[0];
 		while (common_ancestor_id !== variation_ancestor_id) {
@@ -623,25 +849,25 @@ const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
 		}
 	}
 
+	const should_animate = !don_t_animate && !matchMedia('(prefers-reduced-motion)').matches;
 	// In order to animate, we need to know where the pieces came from.
+	/** @type {Int8Array=} */
 	let old_from_new;
-	if (apply_to_real_board) {
+	if (should_animate) {
 		old_from_new = new Int8Array(81).map((_, i) => board[i] ? i : -1);
 	}
 
 	const stepForward = () => {
-		const item = current_variation[++current_history_idx];
-		if (typeof(item) !== 'object') {
-			return;
+		/** @type {number} */
+		const numeric = current_variation[++current_history_idx].numeric;
+		const origin = numeric & 255;
+		const target = numeric >> 8;
+		if (should_animate) {
+			old_from_new[target] = old_from_new[origin];
+			old_from_new[origin] = -1;
 		}
-		if (apply_to_real_board) {
-			const old = 9 * item.py + item.px;
-			old_from_new[9 * item.ty + item.tx] = old_from_new[old];
-			old_from_new[old] = -1;
-		}
-		rule50 = board[9 * item.ty + item.tx] ? 0 : rule50 + 1;
-		board[9 * item.ty + item.tx] = board[9 * item.py + item.px];
-		board[9 * item.py + item.px] = 0;
+		board[target] = board[origin];
+		board[origin] = 0;
 		if (red_to_move) {
 			current_fullmove++;
 		}
@@ -649,17 +875,16 @@ const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
 	};
 	const stepBackward = () => {
 		const item = current_variation[current_history_idx--];
-		if (typeof(item) !== 'object') {
-			return;
+		/** @type {number} */
+		const numeric = item.numeric;
+		const origin = numeric & 255;
+		const target = numeric >> 8;
+		if (should_animate) {
+			old_from_new[origin] = old_from_new[target];
+			old_from_new[target] = -1;
 		}
-		if (apply_to_real_board) {
-			const old = 9 * item.ty + item.tx;
-			old_from_new[9 * item.py + item.px] = old_from_new[old];
-			old_from_new[old] = -1;
-		}
-		board[9 * item.py + item.px] = board[9 * item.ty + item.tx];
-		board[9 * item.ty + item.tx] = item.captured;
-		rule50 = item.rule50_before;
+		board[origin] = board[target];
+		board[target] = item.captured;
 		if (!red_to_move) {
 			current_fullmove--;
 		}
@@ -695,27 +920,8 @@ const getBoardAtMove = (variation_id, idx, apply_to_real_board) => {
 			stepForward();
 		}
 	}
-	if (apply_to_real_board) {
-		adjudication = current_variation[current_history_idx].adjudication;
-		return old_from_new;
-	}
-	current_variation_id = variation_id_before;
-	current_variation = variation_before;
-	current_history_idx = history_idx_before;
-	rule50 = rule50_before;
-	current_fullmove = fullmove_before;
-	red_to_move = red_to_move_before;
-	const board_after = board;
-	board = board_before;
-	return board_after;
-};
-
-const navigateToMove = (variation_id, idx, don_t_animate) => {
-	document.getElementById(`${current_variation_id}:${current_history_idx}`)
-		?.removeAttribute('active');
-
-	const should_animate = !don_t_animate && !matchMedia('(prefers-reduced-motion)').matches;
-	const old_from_new = getBoardAtMove(variation_id, idx, true);
+	adjudication = current_variation[current_history_idx].adjudication;
+	rule50 = current_variation[current_history_idx].rule50;
 
 	[...document.getElementsByClassName('crown')].forEach((el) => el.remove());
 	setUpBoard();
@@ -723,15 +929,15 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 		const cell_size
 			= document.getElementsByClassName('cell').item(0).getBoundingClientRect().width;
 		Array.prototype.forEach.call(document.getElementsByClassName('piece'), (el) => {
-			const {x, y} = getNamedSquare(el.parentElement.id);
-			const new_pos = 9 * y + x;
+			const new_pos = getNamedSquare(el.parentElement.id);
 			const old_pos = old_from_new[new_pos];
 			if (old_pos !== -1) {
 				if (old_pos === new_pos) {
 					return;
 				}
-				const off_x = cell_size * (old_pos % 9 - x);
-				const off_y = cell_size * (y - Math.floor(old_pos / 9));
+				const off_x = cell_size * (old_pos % 9 - new_pos % 9);
+				// The y-axis is flipped.
+				const off_y = cell_size * (Math.floor(new_pos / 9) - Math.floor(old_pos / 9));
 				el.style.cssText
 					= `transition: none; transform: translateX(${off_x}px) translateY(${off_y}px);`;
 			} else {
@@ -744,24 +950,27 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 	if (idx > 0) {
 		document.getElementById(`${variation_id}:${idx}`).setAttribute('active', 'active');
 		const last_move = current_variation[current_history_idx];
-		document.getElementById(getSquareName(last_move.px, last_move.py)).className
+		document.getElementById(getSquareName(last_move.numeric & 255)).className
 			= 'previous cell';
-		document.getElementById(getSquareName(last_move.tx, last_move.ty)).className
+		document.getElementById(getSquareName(last_move.numeric >> 8)).className
 			= 'previous cell';
 	}
 
 	updateEvaluation();
 }
 
+/** @param {PointerEvent} e */
 const moveCallback = (e) => {
 	e.currentTarget.blur();
 	if (e.currentTarget.getAttribute('active')) {
 		return;
 	}
+	/** @type {[string, string | number]} */
 	const move = e.currentTarget.id.split(':');
 	move[1] = Number(move[1]);
 	navigateToMove(...move, false);
 };
+/** @param {number=} adjudication */
 const getEndText = (adjudication) => {
 	switch (adjudication) {
 		case 1:
@@ -775,9 +984,14 @@ const getEndText = (adjudication) => {
 };
 const getVariationHTML = (id, ply) => {
 	let moves_html = '<li>'
+	/** @type {Object[]} */
 	const variation = move_history[id];
 	const on_this = current_variation_id === id;
-	let previous, current;
+	/** @type {Object=} */
+	let previous,
+		/** @type {Object=} */
+		current;
+	let have_fullmove_label = false;
 	for (let i = 1; i < variation.length; i++, ply++) {
 		previous = current;
 		current = variation[i];
@@ -786,8 +1000,13 @@ const getVariationHTML = (id, ply) => {
 				+ ` class="variation-move" id="${id}:${i}"`
 				+ (on_this && i === current_history_idx ? 'active="active"' : '')
 			+ '>'
-				+ `${(ply >> 1) + 1}${ply & 1 ? '&hellip;' : '.'}&nbsp;`
-				+ getNotation(current)
+				+ (
+					!(ply & 1) || !have_fullmove_label
+						? (
+							have_fullmove_label = true,
+							`${(ply >> 1) + 1}${ply & 1 ? '&hellip;' : '.'}&nbsp;`
+						) : ''
+				) + getNotation(current)
 			+ '</button>&ZeroWidthSpace;';
 		if (current.adjudication !== undefined) {
 			moves_html += '<span class="variation-move gap">'
@@ -800,6 +1019,7 @@ const getVariationHTML = (id, ply) => {
 				moves_html += getVariationHTML(v[1], ply);
 			}
 			moves_html += '</ul>';
+			have_fullmove_label = false;
 		}
 	}
 	if (current.variations !== undefined) {
@@ -814,12 +1034,15 @@ const getVariationHTML = (id, ply) => {
 const moves_element = document.getElementById('moves');
 moves_element.addEventListener('contextmenu', preventDefault);
 const printMoves = () => {
+	/** @type {Object[]} */
 	const root_variation = move_history['0'];
 	let moves_html = '';
 	let current = root_variation[0];
+	/** @type {number} */
 	let ply = current.from_idx;
 	let have_fullmove_label = false;
 	const on_this = current_variation_id === '0';
+	/** @type {Object=} */
 	let previous;
 	let i = 1;
 	for (; i < root_variation.length; i++, ply++) {
@@ -863,6 +1086,10 @@ const printMoves = () => {
 		moves_html += '</ul></div>';
 	}
 	moves_element.innerHTML = moves_html;
+	/**
+	 * @param {HTMLElement} menu
+	 * @return {(el: HTMLElement) => void}
+	 */
 	const addCallback = (menu) => (el) => {
 		if (el.className.includes('gap')) {
 			return;
@@ -900,6 +1127,7 @@ document.addEventListener('keydown', (e) => {
 			break;
 		case 'Escape':
 			clearCurrentCtxmenu();
+		// TODO: Up/Down to navigate variations
 		default:
 	}
 });
@@ -907,11 +1135,11 @@ document.addEventListener('keydown', (e) => {
 //#endregion
 //#region Piece movement
 
+/**
+ * @param {number} piece
+ * @param {number} target_piece
+ */
 const couldTake = (piece, target_piece) => {
-	// The piece has to be ours.
-	if (!(piece & 3) || !!(piece & 4) !== red_to_move) {
-		return false;
-	}
 	// We can always capture air.
 	if (!target_piece) {
 		return true;
@@ -970,7 +1198,7 @@ const drawLegals = () => {
 			if (!couldTake(piece, target_piece)) {
 				continue;
 			}
-			const square_element = document.getElementById(getSquareName(x, y));
+			const square_element = document.getElementById(getSquareName(9 * y + x));
 			if (target_piece) {
 				square_element.innerHTML += capture_svg;
 			} else {
@@ -986,7 +1214,7 @@ const clearLegals = () => {
 /**
  * Gets the disambiguated name of a piece for use in algebraïc notation.
  *
- * @param {number[][]} board The board before the move was played.
+ * @param {number[]} board The board before the move was played.
  * @param {number} piece The type of piece which moved.
  * @param {number} px The origin x-coördinate.
  * @param {number} py The origin y-coördinate.
@@ -1005,48 +1233,37 @@ const getAlgPieceName = (px, py, tx, ty, board, piece) => {
 			if (qx < 0 || qx > 8 || (qx === px && qy === py)) {
 				continue;
 			}
-			if (board[qy][qx] === piece) {
+			if (board[9 * qy + qx] === piece) {
 				disambig = true;
 				break;
 			}
 		}
 	}
 	const same_in_same_row
-		= tx - 1 >= 0 && px !== tx - 1 && board[py][tx - 1] === piece
-			|| px !== tx && board[py][tx] === piece
-			|| tx + 1 <= 8 && px !== tx + 1 && board[py][tx + 1] === piece;
+		= (tx - 1 >= 0 && px !== tx - 1 && board[9 * py + tx - 1] === piece)
+			|| (px !== tx && board[9 * py + tx] === piece)
+			|| (tx + 1 <= 8 && px !== tx + 1 && board[9 * py + tx + 1] === piece);
 	const same_in_same_col
-		= ty - 1 >= 0 && py !== ty - 1 && board[ty - 1][px] === piece
-			|| py !== ty && board[ty]?.[px] === piece
-			|| ty + 1 <= 8 && py !== ty + 1 && board[ty + 1][px] === piece;
+		= (ty - 1 >= 0 && py !== ty - 1 && board[9 * ty - 9 + px] === piece)
+			|| (py !== ty && board[9 * ty + px] === piece)
+			|| (ty + 1 <= 8 && py !== ty + 1 && board[9 * ty + 9 + px] === piece);
 	return piece_letters[piece & 3] + (
 		same_in_same_row
-			? same_in_same_col ? getSquareName(px, py) : String.fromCharCode(97 + px)
+			? same_in_same_col
+				? String.fromCharCode(97 + px, 49 + py)
+				: String.fromCharCode(97 + px)
 			: same_in_same_col
 				? String.fromCharCode(49 + py)
 				: disambig ? String.fromCharCode(97 + px) : ''
 	);
 };
 
-/**
- * Fills in a move and puts it on the history tree.
- *
- * @param {number} px The origin x-coördinate.
- * @param {number} py The origin y-coördinate.
- * @param {number} tx The target x-coördinate.
- * @param {number} ty The target y-coördinate.
- * @param {{piece: string, captured: number, rule50_before: number}} move The
- *     move to fill and put.
- */
-const fillAndPutMove = (px, py, tx, ty, move) => {
-	move.px = px;
-	move.py = py;
-	move.tx = tx;
-	move.ty = ty;
+/** @param {Int8Array} board */
+const adjudicateBoard = (board) => {
 	if ((board[80] ^ 4) > 4) {
-		adjudication = 1;
+		return 1;
 	} else if (board[0] > 4) {
-		adjudication = -1;
+		return -1;
 	} else if (!board.some((cell, i) => {
 			if ((cell - 1) >> 2 !== Number(red_to_move)) {
 				return false;
@@ -1068,25 +1285,55 @@ const fillAndPutMove = (px, py, tx, ty, move) => {
 			return false;
 		})) {
 		// Stalemate.
-		adjudication = 2 * Number(red_to_move) - 1;
+		return 2 * Number(red_to_move) - 1;
 	} else if (rule50 === 200) {
-		adjudication = 0;
+		return 0;
 	}
+	return undefined;
+}
+
+/**
+ * @param {number} origin
+ * @param {number} target
+ * @param {Int8Array} board
+ * @param {boolean} red_to_move
+ */
+const isMoveLegal = (origin, target, board, red_to_move) => {
+	const px = origin % 9, py = Math.floor(origin / 9),
+		tx = target % 9, ty = Math.floor(target / 9),
+		piece = board[origin];
+	return origin !== target
+			&& Math.abs(tx - px) <= 1
+			&& Math.abs(ty - py) <= 1
+			&& piece & 3
+			&& !!(piece & 4) === red_to_move
+			&& couldTake(piece, board[target]);
+}
+/**
+ * Fills in a move and puts it on the history tree.
+ *
+ * @param {number} origin The origin.
+ * @param {number} target The target.
+ * @param {{piece: string, captured: number, rule50: number}} move The move to
+ *     fill and put.
+ */
+const fillAndPutMove = (origin, target, move) => {
+	const numeric = origin | (target << 8);
+	move.numeric = numeric;
+	adjudication = adjudicateBoard(board);
 	move.adjudication = adjudication;
 	const next = current_variation[current_history_idx + 1];
-	if (next !== undefined
-			&& next.px === px && next.py === py
-			&& next.tx === tx && next.ty === ty) {
+	if (next !== undefined && next.numeric === numeric) {
 		current_history_idx++;
 		return;
 	}
 	const curr = current_variation[current_history_idx];
-	const move_numeric = getMoveNumeric(move);
+	/** @type {Object[]=} */
 	let curr_variations;
 	if (curr.variations !== undefined) {
 		curr_variations = curr.variations;
 		for (let i = 0; i < curr_variations.length; i++) {
-			if (curr_variations[i][0] !== move_numeric) {
+			if (curr_variations[i][0] !== numeric) {
 				continue;
 			}
 			current_variation_id = curr_variations[i][1];
@@ -1111,58 +1358,67 @@ const fillAndPutMove = (px, py, tx, ty, move) => {
 		},
 		move,
 	];
-	curr.variations.push([move_numeric, id]);
+	curr.variations.push([numeric, id]);
 	current_variation = move_history[id];
 	current_variation_id = id;
 	current_history_idx = 1;
 };
-const movePiece = (px, py, tx, ty, from_drag) => {
+/**
+ * @param {number} origin
+ * @param {number} target
+ * @param {boolean} from_drag
+ */
+const movePiece = (origin, target, from_drag) => {
 	if (adjudication !== undefined) {
 		return;
 	}
-	// Pieces move like kings.
-	if (px == tx && py == ty || Math.abs(tx - px) > 1 || Math.abs(ty - py) > 1) {
+	if (!isMoveLegal(origin, target, board, red_to_move)) {
 		return;
 	}
-	const piece = board[9 * py + px];
-	const target_piece = board[9 * ty + tx];
-	if (!couldTake(piece, target_piece)) {
-		return;
-	}
-	const name = getAlgPieceName(px, py, tx, ty, board, piece);
-	board[9 * py + px] = 0;
-	board[9 * ty + tx] = piece;
+	const piece = board[origin];
+	const target_piece = board[target];
+	const name = getAlgPieceName(
+		origin % 9, Math.floor(origin / 9),
+		target % 9, Math.floor(target / 9),
+		board, piece
+	);
+	board[origin] = 0;
+	board[target] = piece;
 	red_to_move = !red_to_move;
 	current_fullmove += 1 - Number(red_to_move);
-	fillAndPutMove(px, py, tx, ty, {
+	rule50 = target_piece ? 0 : rule50 + 1;
+	fillAndPutMove(origin, target, {
 		piece: name,
 		captured: target_piece,
-		rule50_before: rule50,
+		rule50: rule50,
 	});
-	rule50 = target_piece ? 0 : rule50 + 1;
 	// TODO: immediate mode garbage
 	printMoves();
 
-	const piece_element = document.getElementById(getSquareName(px, py))
+	const piece_element = document.getElementById(getSquareName(origin))
 			.getElementsByClassName('piece')
 			.item(0);
 	if (!piece_element) {
 		throw Error('Tried to move logical piece which doesn\'t exist in the DOM.');
 	}
 	piece_element.remove();
-	const target_square = document.getElementById(getSquareName(tx, ty));
+	const target_square = document.getElementById(getSquareName(target));
 	target_square.getElementsByClassName('piece').item(0)?.remove();
 	target_square.appendChild(piece_element);
 	// We need to clone the collection since we're messing with it while iterating.
 	[...document.getElementsByClassName('previous cell')]
 		.forEach((el) => el.className = 'cell');
-	document.getElementById(getSquareName(px, py)).className = 'previous cell';
-	document.getElementById(getSquareName(tx, ty)).className = 'previous cell';
+	document.getElementById(getSquareName(origin)).className = 'previous cell';
+	document.getElementById(getSquareName(target)).className = 'previous cell';
 	setSide();
 	// stupid browser bug
-	Array.prototype.forEach.call(document.getElementsByClassName('piece'), (el) => {
-		el.addEventListener('mousedown', dragStart);
-	});
+	Array.prototype.forEach.call(
+		document.getElementsByClassName('piece'),
+		/** @param {HTMLElement} el */
+		(el) => {
+			el.addEventListener('pointerdown', dragStart);
+		}
+	);
 	if (!from_drag && !matchMedia?.('(prefers-reduced-motion)')?.matches) {
 		const rect = board_element.getBoundingClientRect();
 		// The board should be square.
@@ -1199,25 +1455,27 @@ const clearActiveSquare = () => {
 	active_square.y = undefined;
 	if (active_square.element) {
 		active_square.element.removeAttribute('active');
-		active_square.element = null;
+		active_square.element = undefined;
 	}
 	active_square.clicked = false;
 };
+/** @param {MouseEvent} e */
 const dragRelease = (e) => {
 	if (!active_piece) {
 		return;
 	}
 	const piece = active_piece;
-	active_piece = null;
+	active_piece = undefined;
 	const {x: tx, y: ty} = getMousedCell(e);
 	if (0 <= tx && tx <= 8 && 0 <= ty && ty <= 8) {
 		const parent = piece.parentElement;
-		const {x: px, y: py} = getNamedSquare(parent.id);
-		if (px === tx && py === ty && !active_square.clicked) {
+		const origin = getNamedSquare(parent.id);
+		const target = 9 * ty + tx;
+		if (origin === target && !active_square.clicked) {
 			active_square.clicked = true;
 		} else {
 			clearActiveSquare();
-			movePiece(px, py, tx, ty, true);
+			movePiece(origin, target, true);
 		}
 	}
 	piece.removeAttribute('active');
@@ -1228,7 +1486,8 @@ const dragRelease = (e) => {
 	piece.style.cssText = 'transition: none; transform: scale(0.925);';
 	setTimeout(() => piece.removeAttribute('style'));
 };
-document.addEventListener('mouseup', dragRelease);
+document.addEventListener('pointerup', dragRelease);
+/** @param {MouseEvent} e */
 const dragPiece = (e) => {
 	if (!(e.buttons & 1)) {
 		return dragRelease(e);
@@ -1240,11 +1499,17 @@ const dragPiece = (e) => {
 	active_piece.style.cssText = `left: ${e.clientX - rect.x - 0.5 * rect.width}px;`
 			+ ` top: ${e.clientY - rect.y - 0.5 * rect.height}px;`;
 };
-document.addEventListener('mousemove', dragPiece);
+document.addEventListener('pointermove', dragPiece);
 
 //#endregion
 //#region Arrows
 
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} color
+ * @param {boolean} is_ghost
+ */
 const arrowCircle = (x, y, color, is_ghost) => (
 	'<circle'
 		+ ` id="${is_ghost ? 'ghost' : `arr${x}${y}${x}${y}`}"`
@@ -1255,6 +1520,16 @@ const arrowCircle = (x, y, color, is_ghost) => (
 		+ ` stroke="var(--color-${color})"`
 		+ ' stroke-width="0.0625" />'
 );
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} tx
+ * @param {number} ty
+ * @param {number} color
+ * @param {boolean} is_ghost
+ * @param {number} width
+ * @param {boolean} anon
+ */
 const arrowPoint = (px, py, tx, ty, color, is_ghost, width, anon) => {
 	width *= 0.15625;
 	// We have to manually subtract the stroke width from the length.
@@ -1275,6 +1550,7 @@ const arrowPoint = (px, py, tx, ty, color, is_ghost, width, anon) => {
 };
 
 const arrow_element = document.getElementById('arrows-inner');
+/** @type {Map<number, number>} */
 const drawn_arrows = new Map();
 const drawArrow = (px, py, tx, ty, color) => {
 	if (tx < 0 || tx > 8 || ty < 0 || ty > 8) {
@@ -1295,6 +1571,10 @@ const drawArrow = (px, py, tx, ty, color) => {
 			: arrowPoint(px, py, tx, ty, color, false, 1, false);
 };
 
+/**
+ * @type {{px: number=, py: number=, tx: number=, ty: number=, color: number=,
+ *     present: boolean}}
+ */
 let ghost = {present: false};
 const drawGhost = () => {
 	const arrow_id = `arr${ghost.px}${ghost.py}${ghost.tx}${ghost.ty}`;
@@ -1325,7 +1605,7 @@ const eraseGhost = () => {
 	}
 	document.getElementById('ghost').remove();
 };
-board_element.addEventListener('mousedown', (e) => {
+board_element.addEventListener('pointerdown', (e) => {
 	if (e.button !== 2) {
 		drawn_arrows.clear();
 		arrow_element.innerHTML = '';
@@ -1341,7 +1621,7 @@ board_element.addEventListener('mousedown', (e) => {
 	drawGhost();
 	ghost.present = true;
 });
-document.addEventListener('mousemove', (e) => {
+document.addEventListener('pointermove', (e) => {
 	if (!ghost.present) {
 		return;
 	}
@@ -1359,7 +1639,7 @@ document.addEventListener('mousemove', (e) => {
 	ghost.ty = 8 - y;
 	drawGhost();
 });
-document.addEventListener('mouseup', (e) => {
+document.addEventListener('pointerup', (e) => {
 	if (e.button !== 2 || !ghost.present) {
 		return;
 	}
@@ -1371,11 +1651,13 @@ document.addEventListener('mouseup', (e) => {
 //#endregion
 //#region Sidebar
 
+/** @type {HTMLElement=} */
 let active_icon;
+/** @type {HTMLElement=} */
 let sidebar_content;
 
 const clearActiveIcon = () => {
-	if (!active_icon) {
+	if (active_icon === undefined) {
 		return;
 	}
 	sidebar_content.removeAttribute('style');
@@ -1392,6 +1674,7 @@ const clearActiveIcon = () => {
 const setActiveIcon = (e) => {
 	e.currentTarget.blur();
 	// jank
+	/** @type {HTMLElement} */
 	const icon = e.currentTarget.children.item(0);
 	if (active_icon !== undefined) {
 		const return_after = active_icon === icon;
@@ -1409,17 +1692,20 @@ const setActiveIcon = (e) => {
 
 Array.prototype.forEach.call(
 	document.getElementsByClassName('bar-item'),
+	/** @param {HTMLElement} el */
 	(el) => {
 		el.addEventListener('click', setActiveIcon);
-		el.addEventListener('mousedown', stopPropagation);
+		el.addEventListener('pointerdown', stopPropagation);
 	}
 );
 Array.prototype.forEach.call(
 	document.getElementsByClassName('sidebar-content'),
-	(el) => el.addEventListener('mousedown', stopPropagation)
+	/** @param {HTMLElement} el */
+	(el) => el.addEventListener('pointerdown', stopPropagation)
 );
 
 document.getElementById('theme').addEventListener('change', (e) => {
+	/** @type {string} */
 	const theme = e.currentTarget.value;
 	if (!theme) {
 		setOption('theme', undefined);
@@ -1430,7 +1716,7 @@ document.getElementById('theme').addEventListener('change', (e) => {
 	document.documentElement.setAttribute('theme', theme);
 });
 
-document.addEventListener('mousedown', (e) => {
+document.addEventListener('pointerdown', (e) => {
 	if (e.button !== 0) {
 		return;
 	}
@@ -1441,106 +1727,425 @@ document.addEventListener('mousedown', (e) => {
 //#endregion
 //#region Saving/Loading
 
-const re_int = /^[+-]?[0-9]+$/;
-window.loadFen = (fen) => {
-	const tokens = fen.split(' ');
-	if (tokens.length < 2 || tokens.length > 4 || tokens[1].length !== 1) {
+
+/**
+ * @param {number} from
+ * @param {number} to
+ */
+const applyArrayGrowth = (from, to) => {
+	if (from >= to || !to) {
+		return from;
+	}
+	if (to > 0xFFFF_FFFF) {
+		return to;
+	}
+	// Equivaluent to doubling, which is fine, since there's only one array growing.
+	return 1 << (32 - Math.clz32(to - 1));
+};
+const FILE_HEADER = new Uint8Array(JSON.parse('[78,226,154,167,84,118]'));
+const FILE_HEADER_LEN = FILE_HEADER.length;
+const FILE_VERSION = 1;
+/**
+ * @param {ReadableStreamDefaultReader<Uint8Array>} reader
+ * @param {boolean} add_header
+ */
+const getReaderContents = async (reader, add_header) => {
+	/** @type {ArrayBuffer} */
+	let buffer;
+	let uint8s;
+	const use_dynarray = ArrayBuffer.prototype.resize !== undefined;
+	if (use_dynarray) {
+		buffer = new ArrayBuffer(16, {maxByteLength: 0xFFFF_FFF0});
+		uint8s = new Uint8Array(buffer);
+	} else {
+		uint8s = new class extends Array {
+			set(array, offset = 0) {
+				array.forEach((v, i) => {this[offset + i] = v;});
+			}
+		}(16);
+	}
+	if (add_header) {
+		uint8s.set(FILE_HEADER);
+		uint8s.set([FILE_VERSION & 255, FILE_VERSION >> 8], FILE_HEADER_LEN);
+	}
+	let position = add_header ? FILE_HEADER_LEN + 2 : 0;
+	while (true) {
+		const read = await reader.read();
+		if (read.done) {
+			break;
+		}
+		const N = read.value.length;
+		if (use_dynarray) {
+			if (buffer.byteLength < position + N) {
+				buffer.resize(applyArrayGrowth(buffer.byteLength, position + N));
+			}
+		}
+		uint8s.set(read.value, position);
+		position += N;
+	}
+	if (use_dynarray) {
+		return new Uint8Array(buffer.slice(0, position));
+	}
+	uint8s.splice(position);
+	return new Uint8Array(uint8s);
+}
+
+const encodeCurrentStudy = async () => {
+	/** @type {Object[]} */
+	const stripped_chapters = JSON.parse(JSON.stringify(chapters));
+	for (const ch of stripped_chapters) {
+		for (const key in ch) {
+			/** @type {Object[]} */
+			const node = ch[key];
+			const base = node[0];
+			if (key === '0') {
+				delete base.from_idx;
+				delete base.adjudication;
+				delete base.rule50;
+			}
+			delete base.depth;
+			for (let i = 1; i < node.length; i++) {
+				const el = node[i];
+				delete el.piece;
+				delete el.captured;
+				delete el.adjudication;
+				delete el.rule50;
+			}
+		}
+	}
+
+	const gzip = new CompressionStream('gzip');
+	const writer = gzip.writable.getWriter();
+	writer.write(new TextEncoder().encode('{'
+		+ `"date_created":${JSON.stringify(new Date().toISOString())},`
+		+ `"chapters":${JSON.stringify(stripped_chapters)}`
+	+ '}'));
+	writer.close();
+	return await getReaderContents(gzip.readable.getReader(), true);
+};
+/** @type {FileSystemFileHandle=} */
+let study_save;
+/** @param {boolean} show_dialog */
+const saveStudy = async (show_dialog) => {
+	// Strict mode requires `typeof` here.
+	if (typeof(showSaveFilePicker) === 'undefined'
+			|| FileSystemFileHandle.prototype.createWritable === undefined) {
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(
+			new Blob([await encodeCurrentStudy()], {type: 'application/octet-stream'})
+		);
+		a.download = 'study.zis';
+		a.click();
 		return;
 	}
-	const fen_rows = tokens[0].split('/');
-	if (fen_rows.length !== 9) {
-		return false;
+	if (study_save === undefined) {
+		show_dialog = true;
 	}
-	const parsed_board = [];
-	for (const fen_row of fen_rows) {
-		const N = fen_row.length;
-		if (N > 9) {
-			return false;
-		}
-		const row = [];
-		let was_gap = false;
-		for (let i = 0; i < N; i++) {
-			const c = fen_row.charCodeAt(i);
-			if (49 <= c && c <= 57) {
-				if (was_gap) {
-					return false;
-				}
-				was_gap = true;
-				row.push(...[...Array(c - 48)].map(() => 0));
-				continue;
-			}
-			was_gap = false;
-			switch (c) {
-				default:
-					return false;
-				case 82:
-					row.push(BLUE|ROCK);
-					break;
-				case 80:
-					row.push(BLUE|PAPER);
-					break;
-				case 83:
-					row.push(BLUE|SCISSORS);
-					break;
-				case 114:
-					row.push(RED|ROCK);
-					break;
-				case 112:
-					row.push(RED|PAPER);
-					break;
-				case 115:
-					row.push(RED|SCISSORS);
+	// Why doesn't JavaScript have goto?
+	do {
+		if (show_dialog) {
+			try {
+				study_save = await showSaveFilePicker(JSON.parse('{ \
+					"startIn": "documents", \
+					"types": [{ \
+						"description": "Intransitive Study", \
+						"accept": {"application/octet-stream": [".zis"]} \
+					}], \
+					"suggestedName": "study.zis" \
+				}'));
+			} catch {
+				return;
 			}
 		}
-		if (row.length !== 9) {
-			return false;
+		try {
+			const handle = await study_save.createWritable();
+			handle.write({type: 'write', data: await encodeCurrentStudy()});
+			handle.close();
+		} catch (e) {
+			study_save = undefined;
+			if (show_dialog) {
+				throw e;
+			}
+			show_dialog = true;
+			continue;
 		}
-		parsed_board.push(row);
-	}
-	let parsed_red_to_move;
-	switch (tokens[1].charCodeAt(0)) {
-		default:
-			return false;
-		case 98:
-			parsed_red_to_move = false;
-			break;
-		case 114:
-			parsed_red_to_move = true;
-	}
-	let parsed_rule50 = 0;
-	let parsed_fullmove = 1;
-	if (tokens.length >= 3 && tokens[2].match(re_int)) {
-		const value = parseInt(tokens[2]);
-		if (0 <= value && value <= 200) {
-			parsed_rule50 = value;
-		}
-	}
-	if (tokens.length >= 4 && tokens[3].match(re_int)) {
-		const value = parseInt(tokens[3]);
-		if (0 <= value && value <= 1901) {
-			parsed_fullmove = value || 1;
-		}
-	}
-	move_history = JSON.parse(empty_move_tree);
-	current_variation_id = '0';
-	current_variation = move_history[current_variation_id];
-	current_history_idx = 0;
-	board = parsed_board;
-	red_to_move = parsed_red_to_move;
-	rule50 = parsed_rule50;
-	current_fullmove = parsed_fullmove;
-	move_history['0'][0].from_idx = 2 * (current_fullmove - 1) + Number(red_to_move);
-	printMoves();
-	navigateToMove('0', 0, true);
-	return true;
+		break;
+	} while (true);
 };
+document.getElementById('save-study').addEventListener('click', async () => {
+	saveStudy(false);
+});
+if (typeof(showSaveFilePicker) === 'undefined'
+		|| FileSystemFileHandle.prototype.createWritable === undefined) {
+	document.getElementById('save-study-as').style.cssText = 'display: none;';
+} else {
+	document.getElementById('save-study-as')
+		.addEventListener('click', () => {saveStudy(true);});
+}
+
+/** @param {?} v */
+const isn_tObject = (v) => typeof(v) !== 'object' || v === null;
+const E_MALFORMED = 'malformed Intransitive study.';
+/**
+ * @param {Object} chapter
+ * @param {Object[]} node
+ * @param {string} key
+ * @param {number} depth
+ * @param {{board: Int8Array, red_to_move: boolean, rule50: number}} boardstate
+ * @param {Set} visited
+ */
+const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => {
+	if (visited.has(key)) {
+		throw Error(E_MALFORMED);
+	}
+	const N = node.length;
+	visited.add(key);
+
+	const base = node[0];
+	if (key === '0') {
+		if (typeof(base.fen) !== 'string') {
+			throw Error(E_MALFORMED);
+		}
+		/** @type {string[]} */
+		const split_fen = base.fen.split(' ');
+		if (split_fen.length !== 4
+				|| split_fen[1].length !== 1
+				|| !split_fen[2].match(re_int)
+				|| !split_fen[3].match(re_int)) {
+			throw Error(E_MALFORMED);
+		}
+		if (!parseFenBoard(split_fen[0], boardstate.board)) {
+			throw Error(E_MALFORMED);
+		}
+		switch (split_fen[1].charCodeAt(0)) {
+			default:
+				throw Error(E_MALFORMED);
+			case 98:
+				boardstate.red_to_move = false;
+				break;
+			case 114:
+				boardstate.red_to_move = true;
+		}
+		base.rule50 = boardstate.rule50 = parseInt(split_fen[2]);
+		if (boardstate.rule50 < 0 || boardstate.rule50 > 200) {
+			throw Error(E_MALFORMED);
+		}
+		const fullmove = parseInt(split_fen[3]);
+		if (fullmove < 1 || fullmove > 1901) {
+			throw Error(E_MALFORMED);
+		}
+		base.from_idx = 2 * (fullmove - 1) + Number(boardstate.red_to_move);
+	}
+	base.depth = depth;
+
+	for (let i = 1; i < N; i++) {
+		const move = node[i];
+		const numeric = move.numeric;
+		if (numeric === undefined
+				|| !Number.isInteger(numeric)
+				|| numeric < 0
+				|| numeric > 65535) {
+			throw Error(E_MALFORMED);
+		}
+		const origin = numeric & 255;
+		const target = numeric >> 8;
+		if (origin > 80 || target > 80
+				|| !isMoveLegal(origin, target, boardstate.board, boardstate.red_to_move)) {
+			throw Error(E_MALFORMED);
+		}
+		move.captured = boardstate.board[target];
+		move.piece = getAlgPieceName(
+			origin % 9, Math.floor(origin / 9),
+			target % 9, Math.floor(target / 9),
+			boardstate.board, boardstate.board[origin]
+		);
+		boardstate.board[target] = boardstate.board[origin];
+		boardstate.board[origin] = 0;
+		move.rule50 = boardstate.rule50 = move.captured ? 0 : boardstate.rule50 + 1;
+		boardstate.red_to_move = !boardstate.red_to_move;
+		move.adjudication = adjudicateBoard(boardstate.board);
+		if (move.adjudication !== undefined && (
+				move.variations !== undefined
+					|| i !== N - 1
+			)) {
+			throw Error(E_MALFORMED);
+		}
+		if (move.eval_time !== undefined) {
+			if (typeof(move.eval_time) !== 'number') {
+				throw Error(E_MALFORMED);
+			}
+			const evaluation = move.eval;
+			if (isn_tObject(evaluation)
+					|| typeof(evaluation.depth) !== 'number'
+					|| typeof(evaluation.nodes) !== 'number'
+					|| typeof(evaluation.nps) !== 'number'
+					|| !Array.isArray(evaluation.multipv)
+					|| evaluation.multipv.some((v) => (
+						isn_tObject(v)
+							|| typeof(v.score) !== 'number'
+							|| !Array.isArray(v.pv)
+							|| v.pv.some((w) => (
+								!Number.isInteger(w)
+									|| w < 0
+									|| w > 65535
+									|| (w & 255) > 80
+									|| (w >> 8) > 80
+							))
+					))) {
+				throw Error(E_MALFORMED);
+			}
+		} else if (move.evaluation !== undefined) {
+			throw Error(E_MALFORMED);
+		}
+		if (move.variations === undefined) {
+			continue;
+		}
+		if (!Array.isArray(move.variations)) {
+			throw Error(E_MALFORMED);
+		}
+		for (const v of move.variations) {
+			if (!Array.isArray(v) || v.length !== 2) {
+				throw Error(E_MALFORMED);
+			}
+			const key = v[1];
+			if (!(key in chapter)) {
+				throw Error(E_MALFORMED);
+			}
+			const variation = chapter[v[1]];
+			if (!Array.isArray(variation)
+					|| variation.length < 2
+					|| variation.some(isn_tObject)
+					|| variation[1].numeric !== v[0]) {
+				throw Error(E_MALFORMED);
+			}
+			saturateChapterNode(
+				chapter,
+				variation,
+				key,
+				depth + 1,
+				{
+					board: new Int8Array(boardstate.board),
+					red_to_move: boardstate.red_to_move,
+					rule50: boardstate.rule50,
+				},
+				visited
+			);
+		}
+	}
+};
+/** @param {Uint8Array} study */
+const decodeIntoCurrentStudy = async (study) => {
+	if (study.length <= FILE_HEADER_LEN + 2) {
+		throw Error(E_MALFORMED);
+	}
+	for (let i = 0; i < FILE_HEADER_LEN; i++) {
+		if (study[i] !== FILE_HEADER[i]) {
+			throw Error(E_MALFORMED);
+		}
+	}
+	if ((study[FILE_HEADER_LEN] | (study[FILE_HEADER_LEN + 1] << 8)) > FILE_VERSION) {
+		throw Error(E_MALFORMED);
+	}
+
+	const arcgzip = new DecompressionStream('gzip');
+	const writer = arcgzip.writable.getWriter();
+	writer.write(study.subarray(FILE_HEADER_LEN + 2));
+	writer.close();
+	let decoded;
+	try {
+		decoded = JSON.parse(new TextDecoder().decode(
+			await getReaderContents(arcgzip.readable.getReader(), false)
+		));
+	} catch (e) {
+		throw Error(E_MALFORMED, {cause: e});
+	}
+	if (isn_tObject(decoded)) {
+		throw Error(E_MALFORMED);
+	}
+
+	const decoded_chapters = decoded.chapters;
+	if (!Array.isArray(decoded_chapters)) {
+		throw Error(E_MALFORMED);
+	}
+	let max_id = 0n;
+	for (const ch of decoded_chapters) {
+		if (isn_tObject(ch)) {
+			throw Error(E_MALFORMED);
+		}
+		const root = ch['0'];
+		if (!Array.isArray(root)
+				|| root.length < 1
+				|| root.some(isn_tObject)) {
+			throw Error(E_MALFORMED);
+		}
+		const visited = new Set();
+		saturateChapterNode(ch, root, '0', 0, {board: new Int8Array(81)}, visited);
+		try {
+			for (const id of visited) {
+				const id_n = BigInt(id);
+				if (id_n > max_id) {
+					max_id = id_n;
+				}
+			}
+		} catch (e) {
+			throw Error(E_MALFORMED, {cause: e});
+		}
+	}
+	chapters = decoded_chapters;
+	id_buffer = max_id;
+	loadChapter(0);
+};
+document.getElementById('load-study').addEventListener('click', async () => {
+	if (typeof(showOpenFilePicker) !== 'undefined'
+			&& FileSystemFileHandle.prototype.getFile !== undefined) {
+		/** @type {FileSystemFileHandle=} */
+		let file;
+		try {
+			file = (await showOpenFilePicker(JSON.parse('{ \
+				"startIn": "documents", \
+				"types": [{ \
+					"description": "Intransitive Study", \
+					"accept": {"application/octet-stream": [".zis"]} \
+				}] \
+			}')))[0];
+		} catch {
+			return;
+		}
+		try {
+			decodeIntoCurrentStudy(
+				new Uint8Array(await (await file.getFile()).arrayBuffer())
+			);
+		} catch (e) {
+			console.error(e);
+			// TODO: show error
+		}
+		return;
+	}
+	const input = document.createElement('input');
+	input.type = 'file';
+	input.accept = '.zis';
+	try {
+		await new Promise((resolve, reject) => {
+			input.addEventListener('change', resolve, ONCE);
+			input.addEventListener('cancel', reject, ONCE);
+			input.click();
+		});
+	} catch {
+		return;
+	}
+	try {
+		decodeIntoCurrentStudy(new Uint8Array(await input.files[0].arrayBuffer()));
+	} catch {
+		console.error(e);
+		// TODO: show error
+	}
+});
 
 //#endregion
 //#region Importing
 
-// TODO: https://meaf.us/rps/api/past_games
+// TODO: https://meaf.us/rps2/api/past_games
 
-/** @param {string} game_id */
 const loadMeafGame = (game_id) => {
 	// https://meaf.us/rps2/api/game_history
 };
@@ -1587,6 +2192,7 @@ const getEvalString = (cp) => {
 				: 0.01 * imbalance
 		).toPrecision(eval_in_pieces ? 4 : 3).slice(0, eval_in_pieces ? 5 : 4)
 };
+/** @param {number} nps */
 const getNPSString = (nps) => {
 	if (nps <= 0) {
 		return '0&nbsp;n/s';
@@ -1603,9 +2209,15 @@ const getNPSString = (nps) => {
 const eval_element = document.getElementById('eval');
 const engine_name_element = document.getElementById('engine-name');
 const engine_depth_element = document.getElementById('engine-depth');
-let eval_depth_element = null;
-let eval_speed_element = null;
+/** @param {HTMLElement=} */
+let eval_depth_element;
+/** @param {HTMLElement=} */
+let eval_speed_element;
 
+/**
+ * @param {{{depth: number, nodes: number, nps: number, multipv: {score: number,
+ *     pv: number[]=}[]}}} evaluation
+ */
 const printEval = (evaluation) => {
 	eval_element.innerHTML = getEvalString(evaluation.multipv[0].score);
 	eval_depth_element.innerHTML = String(evaluation.depth);
@@ -1617,6 +2229,7 @@ const clearEnginePreview = () => {
 	engine_preview_element.innerHTML = '';
 	bestmove_element.removeAttribute('style');
 }
+/** @param {PointerEvent} e */
 const lineMoveMouseOver = (e) => {
 	const {[0]: line_no, [1]: idx}
 		= e.currentTarget.id.split(':').splice(1).map(Number);
@@ -1625,16 +2238,17 @@ const lineMoveMouseOver = (e) => {
 	for (let i = 0; i <= idx; i++) {
 		const numeric = pv[i];
 		arrows += arrowPoint(
-			(numeric & 15),
-			8 - ((numeric >> 4) & 15),
-			((numeric >> 8) & 15),
-			8 - (numeric >> 12),
+			(numeric & 255) % 9,
+			8 - Math.floor((numeric & 255) / 9),
+			(numeric >> 8) % 9,
+			8 - Math.floor((numeric >> 8) / 9),
 			8, false, 1, true
 		);
 	}
 	bestmove_element.style.cssText = 'display: none;';
 	engine_preview_element.innerHTML = arrows;
 };
+/** @param {FocusEvent} e */
 const lineMoveFocus = (e) => {
 	if (was_click) {
 		return;
@@ -1642,11 +2256,16 @@ const lineMoveFocus = (e) => {
 	document.getElementById('line-' + String(e.currentTarget.id.split(':')[1]))
 		.setAttribute('focus', 'focus');
 };
+/** @param {FocusEvent} e */
 const lineMoveBlur = (e) => {
 	document.getElementById('line-' + String(e.currentTarget.id.split(':')[1]))
 		.removeAttribute('focus');
 };
+/** @param {PointerEvent} e */
 const lineMoveMouseUp = (e) => {
+	e.target.removeEventListener('pointerup', lineMoveMouseUp);
+	e.target.removeEventListener('click', lineMoveMouseUp);
+
 	const variation_id_before = current_variation_id;
 	const variation_before = current_variation;
 	const history_idx_before = current_history_idx;
@@ -1659,23 +2278,25 @@ const lineMoveMouseUp = (e) => {
 	const board_clone = new Int8Array(board);
 	for (let i = 0; i <= idx; i++) {
 		const numeric = pv[i];
-		const px = numeric & 15;
-		const py = (numeric >> 4) & 15;
-		const tx = (numeric >> 8) & 15;
-		const ty = numeric >> 12;
-		const piece = board_clone[9 * py + px];
-		const target_piece = board_clone[9 * ty + tx];
-		const name = getAlgPieceName(px, py, tx, ty, board_clone, piece);
-		board_clone[9 * ty + tx] = piece;
-		board_clone[9 * py + px] = 0;
+		const origin = numeric & 255;
+		const target = numeric >> 8;
+		const piece = board_clone[origin];
+		const target_piece = board_clone[target];
+		const name = getAlgPieceName(
+			origin % 9, Math.floor(origin / 9),
+			target % 9, Math.floor(target / 9),
+			board_clone, piece
+		);
+		board_clone[target] = piece;
+		board_clone[origin] = 0;
 		red_to_move = !red_to_move;
 		current_fullmove += 1 - Number(red_to_move);
-		fillAndPutMove(px, py, tx, ty, {
+		rule50 = target_piece ? 0 : rule50 + 1;
+		fillAndPutMove(origin, target, {
 			piece: name,
 			captured: target_piece,
-			rule50_before: rule50,
+			rule50: rule50,
 		});
-		rule50 = target_piece ? 0 : rule50 + 1;
 	}
 	const variation_id_after = current_variation_id;
 	const history_idx_after = current_history_idx;
@@ -1688,6 +2309,10 @@ const lineMoveMouseUp = (e) => {
 	printMoves();
 	navigateToMove(variation_id_after, history_idx_after, false);
 };
+/**
+ * @param {{score: number, pv: number[]=}=} line
+ * @param {number} line_no
+ */
 const printLine = (line, line_no) => {
 	if (!line || !line.pv || !line.pv.length) {
 		return;
@@ -1696,10 +2321,10 @@ const printLine = (line, line_no) => {
 	if (!line_element) {
 		return;
 	}
-	let line_html = '<svg viewbox="0 0 6 8" aria-hidden="true">'
-				+ '<path d="M 1 3 l 2 2 l 2 -2" />'
-			+ '</svg>'
-			+ `<h2>${getEvalString(line.score)}</h2>`;
+	let line_html
+		= '<div class="down-arrow"><svg viewbox="0 0 6 8" aria-hidden="true">'
+			+ '<path d="M 1 3 l 2 2 l 2 -2" />'
+		+ `</svg></div><h2>${getEvalString(line.score)}</h2>`;
 	const board_clone = new Int8Array(board);
 	const pv = line.pv;
 	let i = 0;
@@ -1708,20 +2333,20 @@ const printLine = (line, line_no) => {
 	// messed up and evil `for` loop
 	while (true) {
 		const numeric = pv[i];
-		const px = numeric & 15;
-		const py = (numeric >> 4) & 15;
-		const tx = (numeric >> 8) & 15;
-		const ty = numeric >> 12;
-		const piece = board_clone[9 * py + px];
+		const origin = numeric & 255;
+		const target = numeric >> 8;
+		const piece = board_clone[origin];
 		line_html += `<button id="lmove:${line_no}:${i}" class="line-move">`
 				+ (
 					i !== 0 && !red_to_move_clone
 						? `${fullmove_clone}.&nbsp;`
 						: ''
-				)
-				+ getAlgPieceName(px, py, tx, ty, board_clone, piece)
-				+ (board_clone[9 * ty + tx] ? 'x' : '')
-				+ getSquareName(tx, ty)
+				) + getAlgPieceName(
+					origin % 9, Math.floor(origin / 9),
+					target % 9, Math.floor(target / 9),
+					board_clone, piece
+				) + (board_clone[target] ? 'x' : '')
+				+ getSquareName(target)
 			+ '</button>';
 		fullmove_clone += Number(red_to_move_clone);
 		red_to_move_clone = !red_to_move_clone;
@@ -1729,18 +2354,19 @@ const printLine = (line, line_no) => {
 		if (i >= pv.length) {
 			break;
 		}
-		board_clone[9 * py + px] = 0;
-		board_clone[9 * ty + tx] = piece;
+		board_clone[origin] = 0;
+		board_clone[target] = piece;
 	}
 	clearEnginePreview();
 	line_element.innerHTML = line_html;
 	Array.prototype.forEach.call(
 		line_element.getElementsByClassName('line-move'),
 		(el) => {
-			el.addEventListener('mousedown', stopPropagation)
-			el.addEventListener('mouseup', lineMoveMouseUp, {once: true});
-			el.addEventListener('mouseover', lineMoveMouseOver);
-			el.addEventListener('mouseout', clearEnginePreview);
+			el.addEventListener('pointerdown', stopPropagation);
+			el.addEventListener('pointerup', lineMoveMouseUp);
+			el.addEventListener('click', lineMoveMouseUp);
+			el.addEventListener('pointerenter', lineMoveMouseOver);
+			el.addEventListener('pointerleave', clearEnginePreview);
 			el.addEventListener('focus', lineMoveFocus);
 			el.addEventListener('blur', lineMoveBlur);
 		}
@@ -1748,6 +2374,7 @@ const printLine = (line, line_no) => {
 };
 
 let opened_line = -1;
+/** @param {PointerEvent} e */
 const lineMouseDown = (e) => {
 	const line_no = Number(e.currentTarget.id.slice(5));
 	if (opened_line === line_no) {
@@ -1771,10 +2398,11 @@ const clearLines = () => {
 	opened_line = -1;
 	Array.prototype.forEach.call(
 		document.getElementsByClassName('eval-line'),
-		(el) => {el.addEventListener('mousedown', lineMouseDown);}
+		(el) => {el.addEventListener('pointerdown', lineMouseDown);}
 	);
 };
 
+/** @param {{score: number, pv: number[]=}[]} multipv */
 const drawBestmoves = (multipv) => {
 	const optimum = getWinChance(multipv[0].score);
 	bestmove_element.innerHTML = multipv.slice(0, engine_lines).map((v, i) => {
@@ -1788,10 +2416,10 @@ const drawBestmoves = (multipv) => {
 		}
 		const accuracy = getMoveAccuracy(optimum, win_chance);
 		return arrowPoint(
-			(numeric & 15),
-			8 - ((numeric >> 4) & 15),
-			((numeric >> 8) & 15),
-			8 - (numeric >> 12),
+			(numeric & 255) % 9,
+			8 - Math.floor((numeric & 255) / 9),
+			(numeric >> 8) % 9,
+			8 - Math.floor((numeric >> 8) / 9),
 			8, false,
 			i === 0 ? 1 : Math.SQRT1_2 * accuracy * accuracy,
 			true
@@ -1799,6 +2427,10 @@ const drawBestmoves = (multipv) => {
 	}).join('');
 };
 
+/**
+ * @param {string} name
+ * @param {number} value
+ */
 const formatOption = (name, value) => {
 	switch (name) {
 		case 'think-time':
@@ -1812,13 +2444,17 @@ const formatOption = (name, value) => {
 	}
 	return String(value);
 };
+/**
+ * @param {string} name
+ * @param {number} value
+ */
 const ariaFormatOption = (name, value) => {
 	switch (name) {
 		case 'think-time':
 			if (value === Infinity) {
 				return 'Infinite';
 			}
-			return String(0.1 * Math.round(0.01 * value))
+			return (0.001 * value).toPrecision(2).replace('.0', '')
 				+ ' second'
 				+ (value === 1000 ? '' : 's');
 		case 'tt-size':
@@ -1867,9 +2503,11 @@ const updateEvaluation = async () => {
 //#endregion
 //#region Engine Options
 
+/** @param {string} option_value */
 const inPiecesFrom = (option_value) => option_value === 'pieces';
 let eval_in_pieces = inPiecesFrom(getOption('units'));
 document.getElementById('units').addEventListener('change', (e) => {
+	/** @type {string} */
 	const value = e.currentTarget.value;
 	eval_in_pieces = inPiecesFrom(value);
 	printEval(
@@ -1888,6 +2526,10 @@ let engine_lines = Number(getOption('lines'));
 const lines_element = document.getElementById('lines');
 document.getElementById('lines-value').innerHTML
 	= formatOption('lines', engine_lines);
+/**
+ * @param {number} value
+ * @param {boolean} should_update
+ */
 const updateLines = (value, should_update) => {
 	document.getElementById('lines-value').innerHTML = formatOption('lines', value);
 	if (!should_update || value === engine_lines) {
@@ -1920,15 +2562,16 @@ lines_element.addEventListener('change', () => {
 	updateLines(Number(lines_element.value), true);
 });
 const removeLinesListener = () => {
-	document.removeEventListener('mousemove', linesListener);
-	document.removeEventListener('mouseup', removeLinesListener);
+	document.removeEventListener('pointermove', linesListener);
+	document.removeEventListener('pointerup', removeLinesListener);
 };
-lines_element.addEventListener('mousedown', () => {
-	document.addEventListener('mousemove', linesListener);
-	document.addEventListener('mouseup', removeLinesListener);
+lines_element.addEventListener('pointerdown', () => {
+	document.addEventListener('pointermove', linesListener);
+	document.addEventListener('pointerup', removeLinesListener);
 	setTimeout(linesListener);
 });
 
+/** @param {number} option_value */
 const thinkTimeFrom = (option_value) => {
 	if (option_value >= 15) {
 		return Infinity;
@@ -1941,6 +2584,10 @@ document.getElementById('think-time-value').innerHTML
 	= formatOption('think-time', engine_think_time);
 think_time_element.ariaValueText
 	= ariaFormatOption('think-time', engine_think_time);
+/**
+ * @param {number} value
+ * @param {boolean} should_update
+ */
 const updateThinkTime = (value, should_update) => {
 	const time = thinkTimeFrom(value);
 	document.getElementById('think-time-value').innerHTML
@@ -1966,12 +2613,12 @@ think_time_element.addEventListener('change', () => {
 	updateThinkTime(Number(think_time_element.value), true);
 });
 const removeThinkTimeListener = () => {
-	document.removeEventListener('mousemove', thinkTimeListener);
-	document.removeEventListener('mouseup', removeThinkTimeListener);
+	document.removeEventListener('pointermove', thinkTimeListener);
+	document.removeEventListener('pointerup', removeThinkTimeListener);
 };
-think_time_element.addEventListener('mousedown', () => {
-	document.addEventListener('mousemove', thinkTimeListener);
-	document.addEventListener('mouseup', removeThinkTimeListener);
+think_time_element.addEventListener('pointerdown', () => {
+	document.addEventListener('pointermove', thinkTimeListener);
+	document.addEventListener('pointerup', removeThinkTimeListener);
 	setTimeout(thinkTimeListener);
 });
 
@@ -1980,6 +2627,10 @@ const tt_size_element = document.getElementById('tt-size');
 document.getElementById('tt-size-value').innerHTML
 	= formatOption('tt-size', engine_tt_size);
 tt_size_element.ariaValueText = ariaFormatOption('tt-size', engine_tt_size);
+/**
+ * @param {number} value
+ * @param {boolean} should_update
+ */
 const updateTTSize = (value, should_update) => {
 	document.getElementById('tt-size-value').innerHTML
 		= formatOption('tt-size', value);
@@ -2011,12 +2662,12 @@ tt_size_element.addEventListener('change', () => {
 	updateTTSize(Number(tt_size_element.value), true);
 });
 const removeTTSizeListener = () => {
-	document.removeEventListener('mousemove', TTSizeListener);
-	document.removeEventListener('mouseup', removeTTSizeListener);
+	document.removeEventListener('pointermove', TTSizeListener);
+	document.removeEventListener('pointerup', removeTTSizeListener);
 };
-tt_size_element.addEventListener('mousedown', () => {
-	document.addEventListener('mousemove', TTSizeListener);
-	document.addEventListener('mouseup', removeTTSizeListener);
+tt_size_element.addEventListener('pointerdown', () => {
+	document.addEventListener('pointermove', TTSizeListener);
+	document.addEventListener('pointerup', removeTTSizeListener);
 	setTimeout(TTSizeListener);
 });
 
@@ -2024,6 +2675,10 @@ let engine_threads = Number(getOption('threads'));
 const threads_element = document.getElementById('threads');
 document.getElementById('threads-value').innerHTML
 	= formatOption('threads', engine_threads);
+/**
+ * @param {number} value
+ * @param {boolean} should_update
+ */
 const updateThreads = (value, should_update) => {
 	document.getElementById('threads-value').innerHTML
 		= formatOption('threads', value);
@@ -2053,12 +2708,12 @@ threads_element.addEventListener('change', () => {
 	updateThreads(Number(threads_element.value), true);
 });
 const removeThreadsListener = () => {
-	document.removeEventListener('mousemove', threadsListener);
-	document.removeEventListener('mouseup', removeThreadsListener);
+	document.removeEventListener('pointermove', threadsListener);
+	document.removeEventListener('pointerup', removeThreadsListener);
 };
-threads_element.addEventListener('mousedown', () => {
-	document.addEventListener('mousemove', threadsListener);
-	document.addEventListener('mouseup', removeThreadsListener);
+threads_element.addEventListener('pointerdown', () => {
+	document.addEventListener('pointermove', threadsListener);
+	document.addEventListener('pointerup', removeThreadsListener);
 	setTimeout(threadsListener);
 });
 
@@ -2145,6 +2800,13 @@ try {
 }
 
 Engine.setThinkingTime(engine_think_time);
+/**
+ * @param {{depth: number, nodes: number, nps: number, multipv: {score: number,
+ *     pv: number[]=}[]}} evaluation The entire evaluation object.
+ * @param {number} time_spent The time spent on the evaluation, in milliseconds.
+ * @param {number} pv_idx The index of the pv that was updated.
+ * @param {Object} current The move of which the info was updated.
+ */
 Engine.onInfoUpdate = (evaluation, time_spent, pv_idx, current) => {
 	if (current.eval === undefined) {
 		current.eval = {depth: 0, nodes: 0, nps: 0, multipv: []};
@@ -2169,7 +2831,12 @@ Engine.onInfoUpdate = (evaluation, time_spent, pv_idx, current) => {
 	}
 	printEval(evaluation);
 };
-Engine.onEvalFinished = (depth) => {
+/**
+ * @param {number} time_spent The time spent on the evaluation.
+ * @param {Object} current The move of which the search concluded.
+ */
+Engine.onEvalFinished = (time_spent, current) => {
+	current.eval_time = time_spent;
 	eval_speed_element.innerHTML = 'Finished';
 };
 clearLines();

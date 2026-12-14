@@ -94,9 +94,9 @@
 						</svg>
 					</button>
 					<div class="sidebar-content" id="settings-content">
-						<h1>Settings:</h1>
+						<h1>Settings</h1>
 
-						<h2>Appearance:</h2>
+						<h2>Appearance</h2>
 						<form class="settings-grid">
 							<label for="theme">Theme:</label>
 							<select id="theme">
@@ -105,12 +105,12 @@
 								<option value="frappe">Soft
 								<option value="macchiato">Dark
 								<option value="mocha">Night
-								<option value="cream">Light&#8239;&#9681;
-								<option value="black">Dark&#8239;&#9681;
+								<option value="cream" aria-label="Light high-contrast">Light&#8239;&#9681;
+								<option value="black" aria-label="Dark high-contrast">Dark&#8239;&#9681;
 							</select>
 						</form>
 
-						<h2>Engine:</h2>
+						<h2>Engine</h2>
 						<form class="engine settings-grid" id="engine-settings">
 							<label for="units">
 								<span>
@@ -158,7 +158,7 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 							</div></div>
 							<div id="tt-size-outer" class="contents">
 								<label for="tt-size">
-									Memory:
+									Mem&shy;ory:
 									<span id="tt-size-value" class="value" aria-hidden="true" style="width: 6ch;">
 										32&nbsp;MB
 									</span>
@@ -202,8 +202,12 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 						</svg>
 					</button>
 					<div class="sidebar-content" id="file-content">
-						<h1>Ceci n'est pas un élement.</h1>
-						<p>Ceci n'est pas un élement.
+						<h1>Save/<wbr>Load</h1>
+						<menu class="buttons">
+							<button class="button" id="save-study">Save study</button
+							><button class="button" id="save-study-as">Save study as&hellip;</button
+							><button class="button" id="load-study">Load study&hellip;</button>
+						</menu>
 					</div>
 					<button class="bar-item" title="Credits" aria-pressed="false">
 						<svg class="icon" id="info" viewBox="0 0 1 1">
@@ -211,11 +215,11 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 						</svg>
 					</button>
 					<div class="sidebar-content" id="info-content">
-						<h1>Credits:</h1>
+						<h1>Credits</h1>
 
-						<p>Site Copyright &copy; 20 November 2026 Coarse Rosinflower. <a
+						<p>Site Copyright &copy; 2026 Coarse Rosinflower. <a
 						href="https://github.com/cD1rtX3/rps2-anal" target="_blank">(Source)</a><br>
-						Hushhush Copyright &copy; 16 September 2026 Wilson &ldquo;Fengchi&rdquo; Wang,
+						Hushhush Copyright &copy; 2026 Wilson &ldquo;Fengchi&rdquo; Wang,
 						2004&ndash;2022 The Stockfish developers. <a
 						href="https://github.com/FengchiW/hushhush" target="_blank">(Source)</a>
 

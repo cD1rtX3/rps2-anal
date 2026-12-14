@@ -188,14 +188,14 @@ export default class Engine {
 	 * evaluation is updated.
 	 *
 	 * @param {{depth: number, nodes: number, nps: number, multipv: {score: number,
-	 *     pv: number[]}=[]}} evaluation The entire evaluation object.
+	 *     pv: number[]=}[]}} evaluation The entire evaluation object.
 	 * @param {number} time_spent The time spent on the evaluation, in milliseconds.
-	 * @param {number} pv_idx The index of the pv which was updated.
-	 * @param {any} args The custom argument which was passed to `sendPosition`.
+	 * @param {number} pv_idx The index of the pv that was updated.
+	 * @param {any} args The custom argument passed to `sendPosition`.
 	 */
 	static onInfoUpdate = (evaluation, time_spent, pv_idx, args) => {};
 	static #infoListener(command) {
-		if (Engine.getCommandName(command) !== 'info') {
+		if (Engine.#thinking === 0 || Engine.getCommandName(command) !== 'info') {
 			return;
 		}
 		const tokens = command.split(re_mws);
@@ -289,10 +289,10 @@ export default class Engine {
 					for (let j = start; j <= i; j++) {
 						const move = tokens[j];
 						info.pv.push(
-							(move.charCodeAt(0) - 0x61)
-								| ((move.charCodeAt(1) - 0x31) << 4)
-								| ((move.charCodeAt(3) - 0x61) << 8)
-								| ((move.charCodeAt(4) - 0x31) << 12)
+							// 538 is 9 * '1' + 'a'.
+							(move.charCodeAt(0) + 9 * move.charCodeAt(1) - 538)
+								// Code unit 2 is the useless seperator.
+								| ((move.charCodeAt(3) + 9 * move.charCodeAt(4) - 538) << 8)
 						);
 					};
 					break;
@@ -341,14 +341,18 @@ export default class Engine {
 	 * To be overriden with a custom handler which will be called when the engine
 	 * finishes thinking.
 	 *
-	 * @param {number} depth The depth at which the search concluded.
+	 * @param {number} time_spent The time spent on the evaluation.
+	 * @param {any} args The custom argument passed to `sendPosition`.
 	 */
-	static onEvalFinished = (depth) => {};
+	static onEvalFinished = (time_spent, args) => {};
 	static #bestmoveListener(command) {
 		if (Engine.getCommandName(command) !== 'bestmove') {
 			return;
 		}
-		Engine.onEvalFinished(Engine.#eval.depth);
+		Engine.onEvalFinished(
+			performance.now() - Engine.#started_thinking_at,
+			Engine.#info_update_args
+		);
 	}
 
 	/**
