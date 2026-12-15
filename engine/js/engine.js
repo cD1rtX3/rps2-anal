@@ -646,9 +646,11 @@ export default class Engine {
 			if (!file.ok) {
 				console.error(Error('Failed to load NNUE.'));
 			} else {
-				const filename = options.nnue_location.href.match(/(\/[^/#?]*)(?:[#?]|$)/)[1];
-				Engine.#module.FS.writeFile(filename, new Uint8Array(await file.arrayBuffer()));
-				Engine.setOption('EvalFile', filename);
+				Engine.#module.FS.writeFile(
+					'/rps-v6.nnue',
+					new Uint8Array(await file.arrayBuffer())
+				);
+				Engine.setOption('EvalFile', '/rps-v6.nnue');
 				Engine.setOption('Use NNUE', 'true');
 			}
 		}
