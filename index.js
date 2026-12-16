@@ -1377,9 +1377,11 @@ const movePiece = (origin, target, from_drag) => {
 	}
 	const piece = board[origin];
 	const target_piece = board[target];
+	const px = origin % 9, py = Math.floor(origin / 9),
+		tx = target % 9, ty = Math.floor(target / 9);
 	const name = getAlgPieceName(
-		origin % 9, Math.floor(origin / 9),
-		target % 9, Math.floor(target / 9),
+		px, py,
+		tx, ty,
 		board, piece
 	);
 	board[origin] = 0;
@@ -1726,7 +1728,6 @@ document.addEventListener('pointerdown', (e) => {
 
 //#endregion
 //#region Saving/Loading
-
 
 /**
  * @param {number} from
