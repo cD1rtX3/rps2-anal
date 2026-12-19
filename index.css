@@ -251,6 +251,10 @@ button {
 menu {
 	all: unset;
 }
+input[type=text] {
+	all: unset;
+	border: 1px solid var(--soft);
+}
 input {
 	background-color: var(--crust);
 }
@@ -759,13 +763,6 @@ a:visited {
 .sidebar-content > :last-child {
 	margin-block-end: calc(0.5rem - 8px);
 }
-.sidebar-content > h2 {
-	margin-top: 0.5625rem;
-	margin-bottom: -0.0625rem;
-}
-.sidebar-content > h2:first-of-type {
-	margin-top: 0.5rem;
-}
 
 .settings-grid {
 	display: grid;
@@ -807,7 +804,7 @@ option:hover, option:focus-visible {
 }
 .value {
 	text-align: end;
-	font-size: initial;
+	font-size: 1rem;
 	margin-inline-start: 0.25rem;
 	overflow: visible;
 	text-box: cap alphabetic;
