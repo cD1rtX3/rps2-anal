@@ -2099,6 +2099,7 @@ document.getElementById('load-study').addEventListener('click', async () => {
 			await decodeIntoCurrentStudy(
 				new Uint8Array(await (await file.getFile()).arrayBuffer())
 			);
+			clearActiveIcon();
 		} catch (e) {
 			console.error(e);
 			document.getElementById('save-load-error').textContent = e.message;
@@ -2121,6 +2122,7 @@ document.getElementById('load-study').addEventListener('click', async () => {
 		await decodeIntoCurrentStudy(
 			new Uint8Array(await input.files[0].arrayBuffer())
 		);
+		clearActiveIcon();
 	} catch {
 		console.error(e);
 		document.getElementById('save-load-error').textContent = e.message;
@@ -2254,6 +2256,8 @@ const searchMeaf = async () => {
 		meaf_search_results.textContent = 'Loading\u2026';
 		if (!await loadMeafGame(game_id)) {
 			meaf_search_error.textContent = 'Failed to load game.';
+		} else {
+			clearActiveIcon();
 		}
 		meaf_search_results.innerHTML = '';
 		meaf_search_bar.value = '';
@@ -2294,12 +2298,18 @@ const searchMeaf = async () => {
 			+ ` at ${end_time.toLocaleTimeString()}`;
 		formatted += '</button>';
 	}
-	meaf_search_results.innerHTML = formatted;
+	if (formatted !== '') {
+		meaf_search_results.innerHTML = formatted;
+	} else {
+		meaf_search_results.textContent = 'No results.';
+	}
 	for (const child of meaf_search_results.children) {
 		child.addEventListener('click', async (e) => {
 			meaf_search_results.textContent = 'Loading\u2026';
 			if (!await loadMeafGame(e.currentTarget.getAttribute('game-id'))) {
 				meaf_search_error.textContent = 'Failed to load game.';
+			} else {
+				clearActiveIcon();
 			}
 			meaf_search_results.innerHTML = '';
 			meaf_search_bar.value = '';
