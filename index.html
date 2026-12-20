@@ -208,8 +208,24 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 							<button class="button" id="save-study-as">Save study as&hellip;</button>
 							<button class="button" id="load-study">Load study&hellip;</button>
 						</menu>
+						<p id="save-load-error" class="sidebar-error"></p>
 						<h2>Import</h2>
 						<div>
+							<span class="search-box">
+								<label for="meaf-search">Meaf.us:</label>
+								<input
+									type="search"
+									id="meaf-search"
+									placeholder="Search or enter game link&hellip;"
+								>
+								<button id="meaf-search-submit" class="search-button" aria-label="Search">
+									<svg viewBox="0 0 1 1">
+										<use href="./assets/search.svg#svg" x="0" y="0" width="1" height="1" />
+									</svg>
+								</button>
+							</span>
+							<p id="meaf-search-error" class="sidebar-error"></p>
+							<div id="meaf-search-results" class="search-results"></div>
 						</div>
 					</div>
 					<button class="bar-item" title="Credits" aria-pressed="false">

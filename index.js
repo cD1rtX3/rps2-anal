@@ -62,6 +62,14 @@ let current_fullmove = 1;
 let rule50 = 0;
 /** @type {number=} */
 let adjudication;
+const DEFAULT_EMPTY_TREE_JSON = '{ \
+	"0": [{ \
+		"depth": 0, \
+		"fen": "9/3RP4/2RPS4/1RPS5/1PS3sp1/5spr1/4spr2/4pr3/9 b 0 1", \
+		"from_idx": 0, \
+		"rule50": 0 \
+	}] \
+}';
 // TODO: add useful @type
 /**
  * @type {Object}
@@ -99,14 +107,7 @@ let adjudication;
  * The zeroth element of the root has a field called `fen`, which is the FEN
  * representation of the starting position.
  */
-let move_history = JSON.parse('{ \
-	"0": [{ \
-		"depth": 0, \
-		"fen": "9/3RP4/2RPS4/1RPS5/1PS3sp1/5spr1/4spr2/4pr3/9 b 0 1", \
-		"from_idx": 0, \
-		"rule50": 0 \
-	}] \
-}');
+let move_history = JSON.parse(DEFAULT_EMPTY_TREE_JSON);
 let chapters = [move_history];
 /** The ID of the variation we are in. */
 let current_variation_id = '0';
@@ -259,7 +260,10 @@ window.loadFen = (fen) => {
 	current_fullmove = parsed_fullmove;
 	rule50 = parsed_rule50;
 
-	move_history = {
+	for (const i in move_history) {
+		delete move_history[i];
+	}
+	Object.assign(move_history, {
 		'0': [{
 			depth: 0,
 			// We want to make sure the included FEN has all the fields.
@@ -267,7 +271,7 @@ window.loadFen = (fen) => {
 			from_idx: 2 * (current_fullmove - 1) + Number(red_to_move),
 			rule50: parsed_rule50,
 		}]
-	}
+	});
 	current_variation_id = '0';
 	current_variation = move_history[current_variation_id];
 	current_history_idx = 0;
@@ -299,12 +303,12 @@ const loadChapter = (idx) => {
 
 const setSide = () => {
 	if (adjudication !== undefined) {
-		Array.prototype.forEach.call(document.getElementsByClassName('stick'), (el) => {
+		for (const el of document.getElementsByClassName('stick')) {
 			el.style.cssText = 'display: none;';
-		});
-		Array.prototype.forEach.call(document.getElementsByClassName('piece'), (el) => {
+		}
+		for (const el of document.getElementsByClassName('piece')) {
 			el.setAttribute('disabled', 'disabled');
-		});
+		}
 		if (adjudication === 1) {
 			document.getElementById('a1').innerHTML += '<span class="blue crown"></span>';
 		} else if (adjudication === 0) {
@@ -328,14 +332,12 @@ const setSide = () => {
 		document.getElementsByClassName(to_move + 'stick')
 			.item(0).removeAttribute('style');
 	}
-	Array.prototype.forEach.call(
-		document.getElementsByClassName(to_move + 'piece'),
-		(el) => el.removeAttribute('disabled')
-	);
-	Array.prototype.forEach.call(
-		document.getElementsByClassName(opponent + 'piece'),
-		(el) => el.setAttribute('disabled', 'disabled')
-	);
+	for (const el of document.getElementsByClassName(to_move + 'piece')) {
+		el.removeAttribute('disabled');
+	}
+	for (const el of document.getElementsByClassName(opponent + 'piece')) {
+		el.setAttribute('disabled', 'disabled');
+	}
 }
 const board_element = document.getElementById('board');
 /** @type {HTMLElement=} */
@@ -412,29 +414,23 @@ const setUpBoard = () => {
 		}
 	}
 	board_element.innerHTML = board_html;
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('cell'),
-		/** @param {HTMLElement} el */
-		(el) => {
-			el.addEventListener('click', (e) => {
-				if (e.button !== 0 || active_piece || !active_square.clicked) {
-					return;
-				}
-				const target = getNamedSquare(el.id);
-				const origin = 9 * active_square.y + active_square.x;
-				if (origin === target) {
-					return;
-				}
-				clearActiveSquare();
-				movePiece(origin, target, false);
-			});
-		}
-	);
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('piece'),
-		/** @param {HTMLElement} el */
-		(el) => {el.addEventListener('pointerdown', dragStart);}
-	);
+	for (const el of document.getElementsByClassName('cell')) {
+		el.addEventListener('click', (e) => {
+			if (e.button !== 0 || active_piece || !active_square.clicked) {
+				return;
+			}
+			const target = getNamedSquare(el.id);
+			const origin = 9 * active_square.y + active_square.x;
+			if (origin === target) {
+				return;
+			}
+			clearActiveSquare();
+			movePiece(origin, target, false);
+		});
+	}
+	for (const el of document.getElementsByClassName('piece')) {
+		el.addEventListener('pointerdown', dragStart);
+	}
 	setSide();
 };
 setUpBoard();
@@ -928,12 +924,12 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 	if (should_animate) {
 		const cell_size
 			= document.getElementsByClassName('cell').item(0).getBoundingClientRect().width;
-		Array.prototype.forEach.call(document.getElementsByClassName('piece'), (el) => {
+		for (const el of document.getElementsByClassName('piece')) {
 			const new_pos = getNamedSquare(el.parentElement.id);
 			const old_pos = old_from_new[new_pos];
 			if (old_pos !== -1) {
 				if (old_pos === new_pos) {
-					return;
+					continue;
 				}
 				const off_x = cell_size * (old_pos % 9 - new_pos % 9);
 				// The y-axis is flipped.
@@ -944,7 +940,7 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 				el.style.cssText = `transition: none; opacity: 0;`;
 			}
 			setTimeout(() => el.removeAttribute('style'));
-		});
+		}
 	}
 
 	if (idx > 0) {
@@ -1088,23 +1084,21 @@ const printMoves = () => {
 	moves_element.innerHTML = moves_html;
 	/**
 	 * @param {HTMLElement} menu
-	 * @return {(el: HTMLElement) => void}
+	 * @param {HTMLElement} el
 	 */
-	const addCallback = (menu) => (el) => {
+	const addCallback = (menu, el) => {
 		if (el.className.includes('gap')) {
 			return;
 		}
 		el.addEventListener('click', moveCallback);
 		el.addEventListener('contextmenu', menuCallback(menu));
 	}
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('move'),
-		addCallback(moves_ctxmenu)
-	);
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('variation-move'),
-		addCallback(vmoves_ctxmenu)
-	);
+	for (const el of document.getElementsByClassName('move')) {
+		addCallback(moves_ctxmenu, el);
+	};
+	for (const el of document.getElementsByClassName('variation-move')) {
+		addCallback(vmoves_ctxmenu, el);
+	}
 };
 
 document.addEventListener('keydown', (e) => {
@@ -1379,11 +1373,7 @@ const movePiece = (origin, target, from_drag) => {
 	const target_piece = board[target];
 	const px = origin % 9, py = Math.floor(origin / 9),
 		tx = target % 9, ty = Math.floor(target / 9);
-	const name = getAlgPieceName(
-		px, py,
-		tx, ty,
-		board, piece
-	);
+	const name = getAlgPieceName(px, py, tx, ty, board, piece);
 	board[origin] = 0;
 	board[target] = piece;
 	red_to_move = !red_to_move;
@@ -1414,13 +1404,9 @@ const movePiece = (origin, target, from_drag) => {
 	document.getElementById(getSquareName(target)).className = 'previous cell';
 	setSide();
 	// stupid browser bug
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('piece'),
-		/** @param {HTMLElement} el */
-		(el) => {
-			el.addEventListener('pointerdown', dragStart);
-		}
-	);
+	for (const el of document.getElementsByClassName('piece')) {
+		el.addEventListener('pointerdown', dragStart);
+	}
 	if (!from_drag && !matchMedia?.('(prefers-reduced-motion)')?.matches) {
 		const rect = board_element.getBoundingClientRect();
 		// The board should be square.
@@ -1689,22 +1675,19 @@ const setActiveIcon = (e) => {
 	icon.setAttribute('active', 'active');
 	e.currentTarget.setAttribute('aria-pressed', 'true');
 	sidebar_content = document.getElementById(icon.id + '-content');
+	for (const err of sidebar_content.getElementsByClassName('sidebar-error')) {
+		err.innerHTML = '';
+	}
 	sidebar_content.style.cssText = 'display: block;';
 }
 
-Array.prototype.forEach.call(
-	document.getElementsByClassName('bar-item'),
-	/** @param {HTMLElement} el */
-	(el) => {
-		el.addEventListener('click', setActiveIcon);
-		el.addEventListener('pointerdown', stopPropagation);
-	}
-);
-Array.prototype.forEach.call(
-	document.getElementsByClassName('sidebar-content'),
-	/** @param {HTMLElement} el */
-	(el) => el.addEventListener('pointerdown', stopPropagation)
-);
+for (const el of document.getElementsByClassName('bar-item')) {
+	el.addEventListener('click', setActiveIcon);
+	el.addEventListener('pointerdown', stopPropagation);
+}
+for (const el of document.getElementsByClassName('sidebar-content')) {
+	el.addEventListener('pointerdown', stopPropagation);
+}
 
 document.getElementById('theme').addEventListener('change', (e) => {
 	/** @type {string} */
@@ -1886,7 +1869,7 @@ if (typeof(showSaveFilePicker) === 'undefined'
 
 /** @param {?} v */
 const isn_tObject = (v) => typeof(v) !== 'object' || v === null;
-const E_MALFORMED = 'malformed Intransitive study.';
+const E_MALFORMED = 'Malformed Intransitive study.';
 /**
  * @param {Object} chapter
  * @param {Object[]} node
@@ -2037,15 +2020,15 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 /** @param {Uint8Array} study */
 const decodeIntoCurrentStudy = async (study) => {
 	if (study.length <= FILE_HEADER_LEN + 2) {
-		throw Error(E_MALFORMED);
+		throw Error('Not an Intransitive study.');
 	}
 	for (let i = 0; i < FILE_HEADER_LEN; i++) {
 		if (study[i] !== FILE_HEADER[i]) {
-			throw Error(E_MALFORMED);
+			throw Error('Not an Intransitive study.');
 		}
 	}
 	if ((study[FILE_HEADER_LEN] | (study[FILE_HEADER_LEN + 1] << 8)) > FILE_VERSION) {
-		throw Error(E_MALFORMED);
+		throw Error('Not an Intransitive study.');
 	}
 
 	const arcgzip = new DecompressionStream('gzip');
@@ -2113,12 +2096,12 @@ document.getElementById('load-study').addEventListener('click', async () => {
 			return;
 		}
 		try {
-			decodeIntoCurrentStudy(
+			await decodeIntoCurrentStudy(
 				new Uint8Array(await (await file.getFile()).arrayBuffer())
 			);
 		} catch (e) {
 			console.error(e);
-			// TODO: show error
+			document.getElementById('save-load-error').textContent = e.message;
 		}
 		return;
 	}
@@ -2135,10 +2118,12 @@ document.getElementById('load-study').addEventListener('click', async () => {
 		return;
 	}
 	try {
-		decodeIntoCurrentStudy(new Uint8Array(await input.files[0].arrayBuffer()));
+		await decodeIntoCurrentStudy(
+			new Uint8Array(await input.files[0].arrayBuffer())
+		);
 	} catch {
 		console.error(e);
-		// TODO: show error
+		document.getElementById('save-load-error').textContent = e.message;
 	}
 });
 
@@ -2147,9 +2132,187 @@ document.getElementById('load-study').addEventListener('click', async () => {
 
 // TODO: https://meaf.us/rps2/api/past_games
 
-const loadMeafGame = (game_id) => {
-	// https://meaf.us/rps2/api/game_history
+/** @param {string} game_id */
+const loadMeafGame = async (game_id) => {
+	const response = await fetch(
+		new URL('https://meaf.us/rps2/api/game_history?gameID=' + game_id)
+	);
+	if (!response.ok) {
+		return false;
+	}
+	/** @type {Object} */
+	const game = await response.json();
+	if (game.error) {
+		return false;
+	}
+
+	// On meaf.us, the starting position is hardcoded to be the default one.
+	const imported_board = getStartpos();
+	const imported_tree = JSON.parse(DEFAULT_EMPTY_TREE_JSON);
+	let imported_rule50 = 0;
+	let imported_red_to_move = false;
+	const mainline = imported_tree['0'];
+	for (const move of game.moveHistory) {
+		/** @type {string} */
+		const actual_move = move.move;
+		const px = actual_move.charCodeAt(0) - 65, py = actual_move.charCodeAt(1) - 49,
+			tx = actual_move.charCodeAt(2) - 65, ty = actual_move.charCodeAt(3) - 49;
+		const origin = 9 * py + px, target = 9 * ty + tx;
+		const piece = imported_board[origin];
+		const target_piece = imported_board[target];
+		const name = getAlgPieceName(px, py, tx, ty, imported_board, piece);
+
+		if (!isMoveLegal(origin, target, imported_board, imported_red_to_move)) {
+			console.error('Got invalid game from meaf.us!');
+			return false;
+		}
+		imported_board[origin] = 0;
+		imported_board[target] = piece;
+		imported_red_to_move = !imported_red_to_move;
+		imported_rule50 = target_piece ? 0 : imported_rule50 + 1;
+		mainline.push({
+			numeric: origin | (target << 8),
+			adjudication: adjudicateBoard(imported_board),
+			piece: name,
+			captured: target_piece,
+			rule50: imported_rule50,
+		});
+	}
+
+	const imported_end = new Int8Array(81);
+	for (const cell in game.board) {
+		/** @type {{type: 'R' | 'P' | 'S', player: 'blue' | 'red'}} */
+		const item = game.board[cell];
+		let piece = 0;
+		switch (item.type) {
+			default:
+				console.error('Got invalid game from meaf.us!');
+				return false;
+			case 'R':
+				piece |= ROCK;
+				break;
+			case 'P':
+				piece |= PAPER;
+				break;
+			case 'S':
+				piece |= SCISSORS;
+		}
+		switch (item.player) {
+			default:
+				console.error('Got invalid game from meaf.us!');
+				return false;
+			case 'red':
+				piece |= RED;
+			case 'blue':
+		}
+		imported_end[getNamedSquare(cell)] = piece;
+	}
+	if (!imported_board.every((v, i) => v === imported_end[i])) {
+		console.error('Got invalid game from meaf.us!');
+		return false;
+	}
+
+	for (const i in move_history) {
+		delete move_history[i];
+	}
+	Object.assign(move_history, imported_tree);
+	current_variation_id = '0';
+	current_variation = move_history['0'];
+	current_history_idx = 0;
+	board = getStartpos();
+	red_to_move = false;
+	current_fullmove = 1;
+	rule50 = 0;
+	adjudication = current_variation[0].adjudication;
+	printMoves();
+	navigateToMove('0', 0, true);
+	return true;
 };
+
+const meaf_search_bar = document.getElementById('meaf-search');
+const meaf_search_error = document.getElementById('meaf-search-error');
+const meaf_search_results = document.getElementById('meaf-search-results');
+const searchMeaf = async () => {
+	meaf_search_results.innerHTML = '';
+	const value = meaf_search_bar.value;
+	if (!value) {
+		return;
+	}
+
+	try {
+		const value_url = new URL(value);
+		if (!value_url.protocol.match(/^https?:/)
+				|| value_url.hostname !== 'meaf.us'
+				|| value_url.pathname !== '/rps2/'
+				|| value_url.searchParams.size !== 1) {
+			throw undefined;
+		}
+		const game_id = value_url.searchParams.get('gameID');
+		if (game_id === null) {
+			throw undefined;
+		}
+		meaf_search_results.textContent = 'Loading\u2026';
+		if (!await loadMeafGame(game_id)) {
+			meaf_search_error.textContent = 'Failed to load game.';
+		}
+		meaf_search_results.innerHTML = '';
+		meaf_search_bar.value = '';
+		return;
+	} catch {}
+
+	meaf_search_results.textContent = 'Loading\u2026';
+	// Games can only be fetched up to 100 at a time.
+	const fetched = await fetch(new URL(
+		'https://meaf.us/rps2/api/past_games?limit=100&participant=' + encodeURI(value)
+	));
+	if (!fetched.ok) {
+		meaf_search_error.textContent = '';
+	}
+	/**
+	 * @type {{games: {gameID: string, playernames: [string, string], winner:
+	 *     string, endTime: string, options: {ranked: boolean}, ratingsBefore:
+	 *     Object}[]}}
+	 */
+	const results = await fetched.json();
+	const games = results.games;
+	let formatted = '';
+	for (const game of games) {
+		formatted += `<button game-id="${game.gameID}">`;
+		const playernames = game.playernames;
+		formatted += `<b>${playernames[0]}</b>`;
+		if (game.options.ranked) {
+			formatted += ` (${Math.round(game.ratingsBefore[playernames[0]])})`;
+		}
+		formatted += ` vs. <b>${playernames[1]}</b>`;
+		if (game.options.ranked) {
+			formatted += ` (${Math.round(game.ratingsBefore[playernames[1]])})`;
+		} else {
+			formatted += ' (casual)';
+		}
+		const end_time = new Date(game.endTime);
+		formatted += `<br>Finished ${end_time.toLocaleDateString()}`
+			+ ` at ${end_time.toLocaleTimeString()}`;
+		formatted += '</button>';
+	}
+	meaf_search_results.innerHTML = formatted;
+	for (const child of meaf_search_results.children) {
+		child.addEventListener('click', async (e) => {
+			meaf_search_results.textContent = 'Loading\u2026';
+			if (!await loadMeafGame(e.currentTarget.getAttribute('game-id'))) {
+				meaf_search_error.textContent = 'Failed to load game.';
+			}
+			meaf_search_results.innerHTML = '';
+			meaf_search_bar.value = '';
+		});
+	}
+};
+meaf_search_bar.addEventListener('keydown', (e) => {
+	if (e.key === 'Enter') {
+		searchMeaf();
+	}
+});
+document.getElementById('meaf-search-submit')
+	.addEventListener('click', searchMeaf);
 
 //#endregion
 //#region Accuracy
@@ -2360,18 +2523,15 @@ const printLine = (line, line_no) => {
 	}
 	clearEnginePreview();
 	line_element.innerHTML = line_html;
-	Array.prototype.forEach.call(
-		line_element.getElementsByClassName('line-move'),
-		(el) => {
-			el.addEventListener('pointerdown', stopPropagation);
-			el.addEventListener('pointerup', lineMoveMouseUp);
-			el.addEventListener('click', lineMoveMouseUp);
-			el.addEventListener('pointerenter', lineMoveMouseOver);
-			el.addEventListener('pointerleave', clearEnginePreview);
-			el.addEventListener('focus', lineMoveFocus);
-			el.addEventListener('blur', lineMoveBlur);
-		}
-	);
+	for (const el of line_element.getElementsByClassName('line-move')) {
+		el.addEventListener('pointerdown', stopPropagation);
+		el.addEventListener('pointerup', lineMoveMouseUp);
+		el.addEventListener('click', lineMoveMouseUp);
+		el.addEventListener('pointerenter', lineMoveMouseOver);
+		el.addEventListener('pointerleave', clearEnginePreview);
+		el.addEventListener('focus', lineMoveFocus);
+		el.addEventListener('blur', lineMoveBlur);
+	}
 };
 
 let opened_line = -1;
@@ -2397,10 +2557,9 @@ const clearLines = () => {
 	clearEnginePreview();
 	document.getElementById('eval-lines').innerHTML = lines_html;
 	opened_line = -1;
-	Array.prototype.forEach.call(
-		document.getElementsByClassName('eval-line'),
-		(el) => {el.addEventListener('pointerdown', lineMouseDown);}
-	);
+	for (const el of document.getElementsByClassName('eval-line')) {
+		el.addEventListener('pointerdown', lineMouseDown);
+	}
 };
 
 /** @param {{score: number, pv: number[]=}[]} multipv */
@@ -2809,10 +2968,13 @@ Engine.setThinkingTime(engine_think_time);
  * @param {Object} current The move of which the info was updated.
  */
 Engine.onInfoUpdate = (evaluation, time_spent, pv_idx, current) => {
+	const is_for_current = current === current_variation[current_history_idx];
 	if (current.eval === undefined) {
 		current.eval = {depth: 0, nodes: 0, nps: 0, multipv: []};
 	}
-	printLine(evaluation.multipv[pv_idx], pv_idx);
+	if (is_for_current) {
+		printLine(evaluation.multipv[pv_idx], pv_idx);
+	}
 	if (current === current_variation[current_history_idx]) {
 		drawBestmoves(evaluation.multipv);
 	}
@@ -2827,7 +2989,7 @@ Engine.onInfoUpdate = (evaluation, time_spent, pv_idx, current) => {
 		current.eval.depth = evaluation.depth;
 		current.eval.nodes = evaluation.nodes;
 		current.eval.nps = evaluation.nps;
-	} else if (pv_idx !== 0) {
+	} else if (pv_idx !== 0 || !is_for_current) {
 		return;
 	}
 	printEval(evaluation);

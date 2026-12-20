@@ -96,27 +96,26 @@ export default class Engine {
 	 * @throws {Error} If we time out while waiting for the engine to stop thinking.
 	 */
 	static async stopThinking() {
-		if (Engine.#thinking === 0) {
-			return;
-		}
-		if (Engine.#thinking !== 1) {
-			await Engine.#sybau_promise;
-			return;
-		}
-		if (Engine.#sybau_timeout !== undefined) {
-			clearTimeout(Engine.#sybau_timeout);
-			Engine.#sybau_timeout = undefined;
-		}
-		await (Engine.#sybau_promise = (async () => {
-			Engine.#thinking = 2;
-			try {
-				await Engine.roundtrip('stop', 'bestmove');
-			} catch (e) {
-				Engine.#thinking = 3;
-				throw e;
+		while (await new Promise((r) => setTimeout(() => r(Engine.#thinking !== 0)))) {
+			if (Engine.#thinking !== 1) {
+				await Engine.#sybau_promise;
+				continue;
 			}
-			Engine.#thinking = 0;
-		})());
+			if (Engine.#sybau_timeout !== undefined) {
+				clearTimeout(Engine.#sybau_timeout);
+				Engine.#sybau_timeout = undefined;
+			}
+			await (Engine.#sybau_promise = (async () => {
+				Engine.#thinking = 2;
+				try {
+					await Engine.roundtrip('stop', 'bestmove');
+				} catch (e) {
+					Engine.#thinking = 3;
+					throw e;
+				}
+				Engine.#thinking = 0;
+			})());
+		}
 	}
 	/**
 	 * Sets the default amount of time the engine is allowed to think.
@@ -140,8 +139,8 @@ export default class Engine {
 	static #startThinking(time) {
 		Engine.#eval.depth = Engine.#eval.nodes = Engine.#eval.nps = 0;
 		Engine.#eval.multipv.forEach((v) => {v.score = 0; v.pv = null});
-		Engine.send('go infinite');
 		Engine.#thinking = 1;
+		Engine.send('go infinite');
 		Engine.#started_thinking_at = performance.now();
 		if (Engine.#thinking_time === Infinity) {
 			return;

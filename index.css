@@ -251,9 +251,11 @@ button {
 menu {
 	all: unset;
 }
-input[type=text] {
+input[type=text], input[type=search] {
 	all: unset;
+	appearance: auto;
 	border: 1px solid var(--soft);
+	padding: 1px 2px;
 }
 input {
 	background-color: var(--crust);
@@ -612,7 +614,7 @@ a:visited {
 	/* jank */
 	font: calc(1.335em) monospace;
 	font-weight: 600;
-	height: 1.92em;
+	min-height: 1.92em;
 	padding: 0 0.36em;
 	text-box: cap alphabetic;
 }
@@ -627,6 +629,11 @@ a:visited {
 	margin: auto 0.44em;
 	font-size: 0.8125em;
 	text-box: cap alphabetic;
+}
+@supports (text-box: cap alphabetic) {
+	.eval-info > p {
+		padding: calc(0.5lh - 0.5cap) 0;
+	}
 }
 
 #eval-lines > * {
@@ -828,7 +835,63 @@ menu.buttons > * {
 	background-color: var(--surface-sel);
 }
 .button:active {
-	background-color: color-mix(in xyz, var(--crust) 50%, var(--surface-sel));
+	background-color: color-mix(in xyz, var(--crust), var(--surface-sel));
+}
+
+.search-box {
+	display: flex;
+	align-items: center;
+	width: 100%;
+}
+.search-box > input {
+	flex: 1 0 0;
+	margin: 0 8px;
+	min-width: 0;
+}
+.search-button {
+	align-items: end;
+	color: var(--soft);
+}
+.search-button:hover, .search-button:focus-visible {
+	color: var(--text);
+}
+.search-button > svg {
+	height: 1em;
+	/* jank */
+	line-height: normal;
+	/* jank */
+	transform: translateY(calc(0.5lh - 0.5em));
+}
+
+.search-results {
+	display: flex;
+	flex-direction: column;
+	max-height: 6cm;
+	overflow-x: auto;
+	margin-block-start: 0.5rem;
+	border: 1px solid var(--soft);
+	padding: 0.25em 4px;
+}
+.search-results > button {
+	display: block;
+	padding: 0.25em 4px;
+}
+.search-results > button:hover, .search-results > button:focus-visible {
+	background-color: var(--crust-sel);
+}
+.search-results > button:active {
+	background-color: color-mix(in xyz, var(--crust-sel), var(--crust));
+}
+.search-results:empty {
+	display: none;
+}
+
+.sidebar-error {
+	margin: 0.5em 0 0 0;
+	color: var(--color-1);
+}
+.sidebar-error:empty {
+	display: none;
 }
 
 /* Landscape mode. There needs to be enough space. */
