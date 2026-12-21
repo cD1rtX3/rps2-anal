@@ -1244,8 +1244,12 @@ const getAlgPieceName = (px, py, tx, ty, board, piece) => {
 	);
 };
 
-/** @param {Int8Array} board */
-const adjudicateBoard = (board) => {
+/**
+ * @param {Int8Array} board
+ * @param {boolean} red_to_move
+ * @param {numeric} rule50
+ */
+const adjudicateBoard = (board, red_to_move, rule50) => {
 	if ((board[80] ^ 4) > 4) {
 		return 1;
 	} else if (board[0] > 4) {
@@ -1306,7 +1310,7 @@ const isMoveLegal = (origin, target, board, red_to_move) => {
 const fillAndPutMove = (origin, target, move) => {
 	const numeric = origin | (target << 8);
 	move.numeric = numeric;
-	adjudication = adjudicateBoard(board);
+	adjudication = adjudicateBoard(board, red_to_move, rule50);
 	move.adjudication = adjudication;
 	const next = current_variation[current_history_idx + 1];
 	if (next !== undefined && next.numeric === numeric) {
@@ -1939,7 +1943,8 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 		boardstate.board[origin] = 0;
 		move.rule50 = boardstate.rule50 = move.captured ? 0 : boardstate.rule50 + 1;
 		boardstate.red_to_move = !boardstate.red_to_move;
-		move.adjudication = adjudicateBoard(boardstate.board);
+		move.adjudication
+			= adjudicateBoard(boardstate.board, boardstate.red_to_move, boardstate.rule50);
 		if (move.adjudication !== undefined && (
 				move.variations !== undefined
 					|| i !== N - 1
@@ -2164,7 +2169,9 @@ const loadMeafGame = async (game_id) => {
 		imported_rule50 = target_piece ? 0 : imported_rule50 + 1;
 		mainline.push({
 			numeric: origin | (target << 8),
-			adjudication: adjudicateBoard(imported_board),
+			adjudication: adjudicateBoard(
+				imported_board, imported_red_to_move, imported_rule50
+			),
 			piece: name,
 			captured: target_piece,
 			rule50: imported_rule50,
