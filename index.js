@@ -631,7 +631,7 @@ const forceVariationClicked = (e) => {
 	if (prev.variations === undefined) {
 		prev.variations = [];
 	}
-	prev.variations.push([getMoveNumeric(sel_move.variation[sel_move.idx]), id]);
+	prev.variations.push([sel_move.variation[sel_move.idx].numeric, id]);
 	move_history[id] = [
 		{
 			from: sel_move.variation_id,
@@ -684,7 +684,7 @@ const promoteVariation = () => {
 			}
 		));
 		parent[from_idx].variations.find((v) => v[1] === sel_move.variation_id)[0]
-			= getMoveNumeric(parent_moves[0]);
+			= parent_moves[0].numeric;
 		sel_move.variation.push(...parent_moves);
 	} else {
 		/** @type {[number, string][]} */
@@ -784,14 +784,6 @@ vm_bottom.addEventListener('click', moveVariation);
 const getNotation = (move) => move.piece
 		+ (move.captured ? 'x' : '')
 		+ getSquareName(move.numeric >> 8);
-/**
- * @param {number} px
- * @param {number} py
- * @param {number} tx
- * @param {number} ty
- */
-const getMoveNumeric
-	= (px, py, tx, ty) => (9 * py + px) | ((9 * ty + tx) << 8);
 
 /**
  * @param {string} variation_id
@@ -2131,8 +2123,6 @@ document.getElementById('load-study').addEventListener('click', async () => {
 
 //#endregion
 //#region Importing
-
-// TODO: https://meaf.us/rps2/api/past_games
 
 /** @param {string} game_id */
 const loadMeafGame = async (game_id) => {
