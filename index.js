@@ -1578,6 +1578,8 @@ const movePiece = (origin, target, from_drag) => {
 				+ `transform: translate(${(px - tx) * size}px, ${(ty - py) * size}px);`;
 		setTimeout(() => piece_element.removeAttribute('style'));
 	}
+	drawn_arrows = default_arrows = undefined;
+	arrow_element.innerHTML = default_arrow_xml = '';
 	updateEvaluation();
 }
 
