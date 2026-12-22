@@ -74,38 +74,7 @@ const DEFAULT_EMPTY_TREE_JSON = '{ \
 /**
  * @type {Object}
  *
- * A map from numeric variation IDs to arrays of moves. The zeroth element of
- * each array is an object in the form `{depth, from, from_idx}`, where `depth`
- * is the node's depth, `from` is the ID of the parent (or `undefined` if there
- * is none), and `from_idx` is the ply number of the starting position if the
- * node is the root or the location in the parent this variation is mentioned if
- * it isn't.
- *
- * Each subsequent element of the arrays is an object in the form `{piece,
- * numeric, captured}`, where `piece` is a string identifying the moved piece,
- * `numeric` is the move in numeric form, and `captured` is the piece which was
- * captured or zero if no piece was captured. Each element of each move array
- * past the first along with the zeroth element of the root also has a field
- * named `rule50`, which is the 100-move rule value after that move.
- *
- * Each element of each move array past the first along with the zeroth element
- * of the root may additionally have fields called `variations`, `eval_time`,
- * and/or `eval`. If present: `variations` is a list of pairs `[move, id]` of
- * variations which can be branched into instead of the next move, where `move`
- * is the numeric form of the played move, and `id` is the id of the variation
- * to branch into; `eval_time` is the time spent on the evaluation; and `eval`
- * is an object in the form `{depth, nodes, nps, multipv}`, where `depth` is the
- * depth of the evaluation, `nodes` is the node count of the evaluation, `nps`
- * is the speed of the evaluation in nodes per second, and `multipv` is an array
- * of lines where each element is in the form `{score, pv}`, where `score` is
- * the score in centipawns, and `pv` is an array of moves in numeric form.
- *
- * The last move in a variation may have a field called `adjudication`, which,
- * if present, is the adjudication of the game after that move, with 1 being a
- * blue win, 0 being a draw, and −1 being a red win.
- *
- * The zeroth element of the root has a field called `fen`, which is the FEN
- * representation of the starting position.
+ * I give up bruh. Read the codebase or smth idk
  */
 let move_history = JSON.parse(DEFAULT_EMPTY_TREE_JSON);
 let chapters = [move_history];
@@ -778,6 +747,160 @@ vm_bottom.addEventListener('pointerup', moveVariation);
 vm_bottom.addEventListener('click', moveVariation);
 
 //#endregion
+//#region Arrows
+
+const getArrowId = (px, py, tx, ty) => (
+	'arr' + String.fromCharCode(48 + px, 48 + py, 48 + tx, 48 + ty)
+);
+/**
+ * @param {number} x
+ * @param {number} y
+ * @param {number} color
+ * @param {boolean} is_ghost
+ */
+const arrowCircle = (x, y, color, is_ghost) => (
+	'<circle'
+		+ ` id="${is_ghost ? 'ghost' : getArrowId(x, y, x, y)}"`
+		+ (is_ghost ? 'opacity="0.707"' : '')
+		+ ` cx="${x}" cy="${y}"`
+		+ ' r="0.46875"'
+		+ ' fill="none"'
+		+ ` stroke="var(--color-${color})"`
+		+ ' stroke-width="0.0625" />'
+);
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} tx
+ * @param {number} ty
+ * @param {number} color
+ * @param {boolean} is_ghost
+ * @param {number} width
+ * @param {boolean} anon
+ */
+const arrowPoint = (px, py, tx, ty, color, is_ghost, width, anon) => {
+	width *= 0.15625;
+	// We have to manually subtract the stroke width from the length.
+	const w = tx - px, h = ty - py;
+	const norm = width / Math.hypot(w, h);
+	return '<line'
+		+ (anon ? '' : ` id="${is_ghost ? 'ghost' : getArrowId(px, py, tx, ty)}"`)
+		+ (
+			tx < 0 || tx > 8 || ty < 0 || ty > 8
+				? ' opacity="0.29289323"'
+				: is_ghost ? ' opacity="0.70710677"' : ''
+		)
+		+ ` x1="${px}" y1="${py}"`
+		+ ` x2="${tx - w * norm}" y2="${ty - h * norm}"`
+		+ ` stroke="var(--color-${color})"`
+		+ ` stroke-width="${width}"`
+		+ ` marker-end="url(#arrowhead-${color})" />`;
+};
+
+/** @type {Object} */
+let drawn_arrows = {};
+const arrow_element = document.getElementById('arrows-inner');
+const drawArrow = (px, py, tx, ty, color) => {
+	if (tx < 0 || tx > 8 || ty < 0 || ty > 8) {
+		return;
+	}
+	const arrow_id = getArrowId(px, py, tx, ty);
+	const entry = drawn_arrows[arrow_id];
+	if (entry !== undefined) {
+		document.getElementById(arrow_id).remove();
+		if (entry === color) {
+			delete drawn_arrows[arrow_id];
+			return;
+		}
+	}
+	drawn_arrows[arrow_id] = color;
+	if (current_variation[current_history_idx].arrows === undefined) {
+		current_variation[current_history_idx].arrows = drawn_arrows;
+	}
+	arrow_element.innerHTML += px === tx && py === ty
+			? arrowCircle(px, py, color, false)
+			: arrowPoint(px, py, tx, ty, color, false, 1, false);
+};
+
+/**
+ * @type {{px: number=, py: number=, tx: number=, ty: number=, color: number=,
+ *     present: boolean}}
+ */
+let ghost = {present: false};
+const drawGhost = () => {
+	const arrow_id = getArrowId(ghost.px, ghost.py, ghost.tx, ghost.ty);
+	const entry = drawn_arrows[arrow_id];
+	if (entry !== undefined) {
+		document.getElementById(arrow_id).setAttribute(
+			'opacity',
+			entry === ghost.color ? '0.29289323' : '0'
+		);
+		if (entry === ghost.color) {
+			return;
+		}
+	}
+	arrow_element.innerHTML += ghost.px === ghost.tx && ghost.py === ghost.ty
+			? arrowCircle(ghost.px, ghost.py, ghost.color, true)
+			: arrowPoint(
+				ghost.px, ghost.py, ghost.tx, ghost.ty, ghost.color, true, 1, false
+			);
+};
+const eraseGhost = () => {
+	const arrow_id = getArrowId(ghost.px, ghost.py, ghost.tx, ghost.ty);
+	const entry = drawn_arrows[arrow_id];
+	if (entry !== undefined) {
+		document.getElementById(arrow_id).removeAttribute('opacity');
+		if (entry === ghost.color) {
+			return;
+		}
+	}
+	document.getElementById('ghost')?.remove();
+};
+board_element.addEventListener('pointerdown', (e) => {
+	if (e.button !== 2) {
+		drawn_arrows = {};
+		delete current_variation[current_history_idx].arrows;
+		arrow_element.innerHTML = '';
+		return;
+	}
+	const {x, y} = getMousedCell(e);
+	if (x < 0 || x > 8 || y < 0 || y > 8) {
+		return;
+	}
+	ghost.px = ghost.tx = x;
+	ghost.py = ghost.ty = 8 - y;
+	ghost.color = 1 * Number(e.shiftKey) | 2 * Number(e.ctrlKey) | 4 * Number(e.altKey);
+	drawGhost();
+	ghost.present = true;
+});
+document.addEventListener('pointermove', (e) => {
+	if (!ghost.present) {
+		return;
+	}
+	if (!(e.buttons & 2)) {
+		eraseGhost();
+		ghost.present = false;
+		return;
+	}
+	const {x, y} = getMousedCell(e);
+	if (ghost.tx === x && ghost.ty === y) {
+		return;
+	}
+	eraseGhost();
+	ghost.tx = x;
+	ghost.ty = 8 - y;
+	drawGhost();
+});
+document.addEventListener('pointerup', (e) => {
+	if (e.button !== 2 || !ghost.present) {
+		return;
+	}
+	eraseGhost();
+	ghost.present = false;
+	drawArrow(ghost.px, ghost.py, ghost.tx, ghost.ty, ghost.color);
+});
+
+//#endregion
 //#region Move history
 
 /** @param {{piece: string, captured: boolean, numeric: number}} move */
@@ -935,13 +1058,32 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 		}
 	}
 
+	const current = current_variation[current_history_idx];
 	if (idx > 0) {
 		document.getElementById(`${variation_id}:${idx}`).setAttribute('active', 'active');
-		const last_move = current_variation[current_history_idx];
-		document.getElementById(getSquareName(last_move.numeric & 255)).className
+		document.getElementById(getSquareName(current.numeric & 255)).className
 			= 'previous cell';
-		document.getElementById(getSquareName(last_move.numeric >> 8)).className
+		document.getElementById(getSquareName(current.numeric >> 8)).className
 			= 'previous cell';
+	}
+	const arrows = current.arrows;
+	if (arrows !== undefined) {
+		drawn_arrows = arrows;
+		let arrow_xml = '';
+		for (const arrow_id in arrows) {
+			const px = arrow_id.charCodeAt(3) - 48,
+				py = arrow_id.charCodeAt(4) - 48,
+				tx = arrow_id.charCodeAt(5) - 48,
+				ty = arrow_id.charCodeAt(6) - 48;
+			const color = arrows[arrow_id];
+			arrow_xml += px === tx && py === ty
+					? arrowCircle(px, py, color, false)
+					: arrowPoint(px, py, tx, ty, color, false, 1, false);
+		}
+		arrow_element.innerHTML = arrow_xml;
+	} else {
+		drawn_arrows = {};
+		arrow_element.innerHTML = '';
 	}
 
 	updateEvaluation();
@@ -1486,153 +1628,6 @@ const dragPiece = (e) => {
 document.addEventListener('pointermove', dragPiece);
 
 //#endregion
-//#region Arrows
-
-/**
- * @param {number} x
- * @param {number} y
- * @param {number} color
- * @param {boolean} is_ghost
- */
-const arrowCircle = (x, y, color, is_ghost) => (
-	'<circle'
-		+ ` id="${is_ghost ? 'ghost' : `arr${x}${y}${x}${y}`}"`
-		+ (is_ghost ? 'opacity="0.707"' : '')
-		+ ` cx="${x}" cy="${y}"`
-		+ ' r="0.46875"'
-		+ ' fill="none"'
-		+ ` stroke="var(--color-${color})"`
-		+ ' stroke-width="0.0625" />'
-);
-/**
- * @param {number} px
- * @param {number} py
- * @param {number} tx
- * @param {number} ty
- * @param {number} color
- * @param {boolean} is_ghost
- * @param {number} width
- * @param {boolean} anon
- */
-const arrowPoint = (px, py, tx, ty, color, is_ghost, width, anon) => {
-	width *= 0.15625;
-	// We have to manually subtract the stroke width from the length.
-	const w = tx - px, h = ty - py;
-	const norm = width / Math.hypot(w, h);
-	return '<line'
-		+ (anon ? '' : ` id="${is_ghost ? 'ghost' : `arr${px}${py}${tx}${ty}`}"`)
-		+ (
-			tx < 0 || tx > 8 || ty < 0 || ty > 8
-				? ' opacity="0.29289323"'
-				: is_ghost ? ' opacity="0.70710677"' : ''
-		)
-		+ ` x1="${px}" y1="${py}"`
-		+ ` x2="${tx - w * norm}" y2="${ty - h * norm}"`
-		+ ` stroke="var(--color-${color})"`
-		+ ` stroke-width="${width}"`
-		+ ` marker-end="url(#arrowhead-${color})" />`;
-};
-
-const arrow_element = document.getElementById('arrows-inner');
-/** @type {Map<number, number>} */
-const drawn_arrows = new Map();
-const drawArrow = (px, py, tx, ty, color) => {
-	if (tx < 0 || tx > 8 || ty < 0 || ty > 8) {
-		return;
-	}
-	const arrow_id = `arr${px}${py}${tx}${ty}`;
-	const entry = drawn_arrows.get(arrow_id);
-	if (entry !== undefined) {
-		document.getElementById(arrow_id).remove();
-		if (entry === color) {
-			drawn_arrows.delete(arrow_id);
-			return;
-		}
-	}
-	drawn_arrows.set(arrow_id, color);
-	arrow_element.innerHTML += px === tx && py === ty
-			? arrowCircle(px, py, color, false)
-			: arrowPoint(px, py, tx, ty, color, false, 1, false);
-};
-
-/**
- * @type {{px: number=, py: number=, tx: number=, ty: number=, color: number=,
- *     present: boolean}}
- */
-let ghost = {present: false};
-const drawGhost = () => {
-	const arrow_id = `arr${ghost.px}${ghost.py}${ghost.tx}${ghost.ty}`;
-	const entry = drawn_arrows.get(arrow_id);
-	if (entry !== undefined) {
-		document.getElementById(arrow_id).setAttribute(
-			'opacity',
-			entry === ghost.color ? '0.29289323' : '0'
-		);
-		if (entry === ghost.color) {
-			return;
-		}
-	}
-	arrow_element.innerHTML += ghost.px === ghost.tx && ghost.py === ghost.ty
-			? arrowCircle(ghost.px, ghost.py, ghost.color, true)
-			: arrowPoint(
-				ghost.px, ghost.py, ghost.tx, ghost.ty, ghost.color, true, 1, false
-			);
-};
-const eraseGhost = () => {
-	const arrow_id = `arr${ghost.px}${ghost.py}${ghost.tx}${ghost.ty}`;
-	const entry = drawn_arrows.get(arrow_id);
-	if (entry !== undefined) {
-		document.getElementById(arrow_id).removeAttribute('opacity');
-		if (entry === ghost.color) {
-			return;
-		}
-	}
-	document.getElementById('ghost').remove();
-};
-board_element.addEventListener('pointerdown', (e) => {
-	if (e.button !== 2) {
-		drawn_arrows.clear();
-		arrow_element.innerHTML = '';
-		return;
-	}
-	const {x, y} = getMousedCell(e);
-	if (x < 0 || x > 8 || y < 0 || y > 8) {
-		return;
-	}
-	ghost.px = ghost.tx = x;
-	ghost.py = ghost.ty = 8 - y;
-	ghost.color = 1 * Number(e.shiftKey) | 2 * Number(e.ctrlKey) | 4 * Number(e.altKey);
-	drawGhost();
-	ghost.present = true;
-});
-document.addEventListener('pointermove', (e) => {
-	if (!ghost.present) {
-		return;
-	}
-	if (!(e.buttons & 2)) {
-		eraseGhost();
-		ghost.present = false;
-		return;
-	}
-	const {x, y} = getMousedCell(e);
-	if (ghost.tx === x && ghost.ty === y) {
-		return;
-	}
-	eraseGhost();
-	ghost.tx = x;
-	ghost.ty = 8 - y;
-	drawGhost();
-});
-document.addEventListener('pointerup', (e) => {
-	if (e.button !== 2 || !ghost.present) {
-		return;
-	}
-	eraseGhost();
-	ghost.present = false;
-	drawArrow(ghost.px, ghost.py, ghost.tx, ghost.ty, ghost.color);
-});
-
-//#endregion
 //#region Sidebar
 
 /** @type {HTMLElement=} */
@@ -1724,7 +1719,7 @@ const applyArrayGrowth = (from, to) => {
 };
 const FILE_HEADER = new Uint8Array(JSON.parse('[78,226,154,167,84,118]'));
 const FILE_HEADER_LEN = FILE_HEADER.length;
-const FILE_VERSION = 1;
+const FILE_VERSION = 2;
 /**
  * @param {ReadableStreamDefaultReader<Uint8Array>} reader
  * @param {boolean} add_header
@@ -1871,7 +1866,8 @@ const E_MALFORMED = 'Malformed Intransitive study.';
  * @param {Object[]} node
  * @param {string} key
  * @param {number} depth
- * @param {{board: Int8Array, red_to_move: boolean, rule50: number}} boardstate
+ * @param {{board: Int8Array, red_to_move: boolean, rule50: number,
+ *     adjudication: number=}} boardstate
  * @param {Set} visited
  */
 const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => {
@@ -1915,10 +1911,15 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 			throw Error(E_MALFORMED);
 		}
 		base.from_idx = 2 * (fullmove - 1) + Number(boardstate.red_to_move);
+		base.adjudication = boardstate.adjudication
+			= adjudicateBoard(boardstate.board, boardstate.red_to_move, boardstate.rule50);
 	}
 	base.depth = depth;
 
 	for (let i = 1; i < N; i++) {
+		if (boardstate.adjudication !== undefined) {
+			throw Error(E_MALFORMED);
+		}
 		const move = node[i];
 		const numeric = move.numeric;
 		if (numeric === undefined
@@ -1943,7 +1944,7 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 		boardstate.board[origin] = 0;
 		move.rule50 = boardstate.rule50 = move.captured ? 0 : boardstate.rule50 + 1;
 		boardstate.red_to_move = !boardstate.red_to_move;
-		move.adjudication
+		move.adjudication = boardstate.adjudication
 			= adjudicateBoard(boardstate.board, boardstate.red_to_move, boardstate.rule50);
 		if (move.adjudication !== undefined && (
 				move.variations !== undefined
@@ -1977,6 +1978,18 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 			}
 		} else if (move.evaluation !== undefined) {
 			throw Error(E_MALFORMED);
+		}
+		if (move.arrows !== undefined) {
+			const arrows = move.arrows;
+			for (const id in arrows) {
+				if (!id.match(/^arr[0-8]{4}$/)) {
+					throw Error(E_MALFORMED);
+				}
+				const color = arrows[id];
+				if (!Number.isInteger(color) || color < 0 || color > 7) {
+					throw Error(E_MALFORMED);
+				}
+			}
 		}
 		if (move.variations === undefined) {
 			continue;

@@ -655,8 +655,12 @@ a:visited {
 	user-select: none;
 }
 .eval-line[open], .eval-line[focus] {
-	height: auto;
 	line-height: normal;
+	height: auto;
+	min-height: 1.2em;
+	min-height: 1lh;
+	min-height: round(1.2em, 1px);
+	min-height: round(1lh, 1px);
 }
 .eval-line > h2 {
 	display: inline;
