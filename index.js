@@ -799,6 +799,9 @@ const arrowPoint = (px, py, tx, ty, color, is_ghost, width, anon) => {
 
 /** @type {Object} */
 let drawn_arrows = {};
+/** @type {Object=} */
+let default_arrows = undefined;
+let default_arrow_xml = '';
 const arrow_element = document.getElementById('arrows-inner');
 const drawArrow = (px, py, tx, ty, color) => {
 	if (tx < 0 || tx > 8 || ty < 0 || ty > 8) {
@@ -858,9 +861,9 @@ const eraseGhost = () => {
 };
 board_element.addEventListener('pointerdown', (e) => {
 	if (e.button !== 2) {
-		drawn_arrows = {};
-		delete current_variation[current_history_idx].arrows;
-		arrow_element.innerHTML = '';
+		current_variation[current_history_idx].arrows = drawn_arrows
+			= Object.assign({}, default_arrows);
+		arrow_element.innerHTML = default_arrow_xml;
 		return;
 	}
 	const {x, y} = getMousedCell(e);
@@ -1084,6 +1087,20 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 	} else {
 		drawn_arrows = {};
 		arrow_element.innerHTML = '';
+	}
+	default_arrows = current.default_arrows;
+	if (default_arrows !== undefined) {
+		default_arrow_xml = '';
+		for (const arrow_id in default_arrows) {
+			const px = arrow_id.charCodeAt(3) - 48,
+				py = arrow_id.charCodeAt(4) - 48,
+				tx = arrow_id.charCodeAt(5) - 48,
+				ty = arrow_id.charCodeAt(6) - 48;
+			const color = default_arrows[arrow_id];
+			default_arrow_xml += px === tx && py === ty
+					? arrowCircle(px, py, color, false)
+					: arrowPoint(px, py, tx, ty, color, false, 1, false);
+		}
 	}
 
 	updateEvaluation();
@@ -1390,11 +1407,19 @@ const getAlgPieceName = (px, py, tx, ty, board, piece) => {
  * @param {Int8Array} board
  * @param {boolean} red_to_move
  * @param {numeric} rule50
+ * @throws {TypeError} If the boardstate is invalid.
  */
 const adjudicateBoard = (board, red_to_move, rule50) => {
 	if ((board[80] ^ 4) > 4) {
+		// You can only lose on your turn.
+		if (!red_to_move) {
+			throw TypeError('Move had been made after losing.');
+		}
 		return 1;
 	} else if (board[0] > 4) {
+		if (red_to_move) {
+			throw TypeError('Move had been made after losing.');
+		}
 		return -1;
 	} else if (!board.some((cell, i) => {
 			if ((cell - 1) >> 2 !== Number(red_to_move)) {
@@ -1416,7 +1441,6 @@ const adjudicateBoard = (board, red_to_move, rule50) => {
 			}
 			return false;
 		})) {
-		// Stalemate.
 		return 2 * Number(red_to_move) - 1;
 	} else if (rule50 === 200) {
 		return 0;
@@ -1777,6 +1801,10 @@ const encodeCurrentStudy = async () => {
 				delete base.from_idx;
 				delete base.adjudication;
 				delete base.rule50;
+				delete base.default_arrows;
+				if (Object.keys(base.arrows).length === 0) {
+					delete base.arrows;
+				}
 			}
 			delete base.depth;
 			for (let i = 1; i < node.length; i++) {
@@ -1785,6 +1813,10 @@ const encodeCurrentStudy = async () => {
 				delete el.captured;
 				delete el.adjudication;
 				delete el.rule50;
+				delete el.default_arrows;
+				if (Object.keys(el.arrows).length === 0) {
+					delete el.arrows;
+				}
 			}
 		}
 	}
@@ -1877,6 +1909,24 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 	const N = node.length;
 	visited.add(key);
 
+	const saturateArrows = (move) => {
+		if (move.arrows !== undefined) {
+			const arrows = move.arrows;
+			for (const id in arrows) {
+				if (!id.match(/^arr[0-8]{4}$/)) {
+					throw Error(E_MALFORMED);
+				}
+				const color = arrows[id];
+				if (!Number.isInteger(color) || color < 0 || color > 7) {
+					throw Error(E_MALFORMED);
+				}
+			}
+			move.default_arrows = Object.assign({}, arrows);
+		} else if (move.default_arrows !== undefined) {
+			throw Error(E_MALFORMED);
+		}
+	}
+
 	const base = node[0];
 	if (key === '0') {
 		if (typeof(base.fen) !== 'string') {
@@ -1911,8 +1961,13 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 			throw Error(E_MALFORMED);
 		}
 		base.from_idx = 2 * (fullmove - 1) + Number(boardstate.red_to_move);
-		base.adjudication = boardstate.adjudication
-			= adjudicateBoard(boardstate.board, boardstate.red_to_move, boardstate.rule50);
+		try {
+			base.adjudication = boardstate.adjudication
+				= adjudicateBoard(boardstate.board, boardstate.red_to_move, boardstate.rule50);
+		} catch (e) {
+			throw Error(E_MALFORMED, {cause: e});
+		}
+		saturateArrows(base);
 	}
 	base.depth = depth;
 
@@ -1979,18 +2034,7 @@ const saturateChapterNode = (chapter, node, key, depth, boardstate, visited) => 
 		} else if (move.evaluation !== undefined) {
 			throw Error(E_MALFORMED);
 		}
-		if (move.arrows !== undefined) {
-			const arrows = move.arrows;
-			for (const id in arrows) {
-				if (!id.match(/^arr[0-8]{4}$/)) {
-					throw Error(E_MALFORMED);
-				}
-				const color = arrows[id];
-				if (!Number.isInteger(color) || color < 0 || color > 7) {
-					throw Error(E_MALFORMED);
-				}
-			}
-		}
+		saturateArrows(move);
 		if (move.variations === undefined) {
 			continue;
 		}
