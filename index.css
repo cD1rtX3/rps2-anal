@@ -762,17 +762,11 @@ a:visited {
 	background-color: var(--crust);
 	border: 2px solid var(--base-wall);
 	box-shadow: var(--shadow);
-	padding: 8px 8px;
+	padding: 0 8px;
 }
 .sidebar-content > * {
 	/* Inter-paragraph spacing */
 	margin: 0.5rem 0;
-}
-.sidebar-content > :first-child {
-	margin-block-start: calc(0.5rem - 8px);
-}
-.sidebar-content > :last-child {
-	margin-block-end: calc(0.5rem - 8px);
 }
 
 .settings-grid {
