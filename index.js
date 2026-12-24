@@ -2968,7 +2968,7 @@ try {
 } catch (e) {
 	throw engineFatal(e);
 }
-engine_name_element.innerHTML = 'Hushhush 13 640&nbsp;KB';
+engine_name_element.innerHTML = 'Hushhush 13 688&nbsp;KB';
 eval_element.innerHTML = getEvalString(0, false);
 engine_depth_element.innerHTML = 'Depth <span id="eval-depth">0</span>'
 		+ ' &middot; <span id="eval-speed">0&nbsp;n/s</span>';
