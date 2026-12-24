@@ -2963,6 +2963,7 @@ const Engine = (await import('./engine/js/engine.js')).default;
 try {
 	await Engine.init({
 		nnue_location: new URL('./engine/dist/rps-v6.nnue', import.meta.url),
+		policy_location: new URL('./engine/dist/rps-policy.rpspolicy', import.meta.url),
 	});
 } catch (e) {
 	throw engineFatal(e);
