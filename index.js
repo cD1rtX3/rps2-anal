@@ -2967,8 +2967,7 @@ try {
 } catch (e) {
 	throw engineFatal(e);
 }
-engine_name_element.innerHTML = 'Hushhush 1.6 '
-		+ (Engine.getOptionValue('Use NNUE') === 'true' ? '640&nbsp;KB' : 'HCE');
+engine_name_element.innerHTML = 'Hushhush 13 640&nbsp;KB';
 eval_element.innerHTML = getEvalString(0, false);
 engine_depth_element.innerHTML = 'Depth <span id="eval-depth">0</span>'
 		+ ' &middot; <span id="eval-speed">0&nbsp;n/s</span>';

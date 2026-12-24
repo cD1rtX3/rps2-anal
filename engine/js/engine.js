@@ -8,6 +8,8 @@ const INT_MIN = -2_148_483_648;
 const INT_MAX = 2_148_483_647;
 
 export default class Engine {
+	static #module;
+
 	/**
 	 * Gets the name (the first token) of a command.
 	 *
@@ -595,15 +597,36 @@ export default class Engine {
 		return option.value = value;
 	}
 
-	static #module;
+	/**
+	 * @param {string | URL} location
+	 * @param {string} internal_name
+	 */
+	static async #loadFile(location, internal_name) {
+		if (!(location instanceof URL)) {
+			location = new URL(location);
+		}
+		const file = await fetch(location);
+		if (!file.ok) {
+			console.error(Error(`Failed to load file \u201c${internal_name}\u201d.`));
+			return false;
+		}
+		Engine.#module.FS.writeFile(
+			internal_name,
+			new Uint8Array(await file.arrayBuffer())
+		);
+		return true;
+	}
+
 	/**
 	 * Initializes the engine instance and waits for it to be responsive.
 	 *
 	 * @param {object} options
-	 * @param {string | URL=} options.engine_location The location of the
-	 *     engine JS file. Defaults to `../dist/rps-engine.js`.
-	 * @param {string | URL=} options.nnue_location The location of the
-	 *     NNUE file for the engine to use, or `undefined` to use HCE.
+	 * @param {string | URL=} options.engine_location The location of the engine JS
+	 *     file. Defaults to `../dist/rps-engine.js`.
+	 * @param {string | URL=} options.nnue_location The location of the evaluation
+	 *     network to use, or `undefined` to use HCE.
+	 * @param {string | URL=} options.policy_location The location of the move
+	 *     ordering network to use, or `undefined` to use the normal move ordering.
 	 *
 	 * @throws If we fail to initialize the engine.
 	 */
@@ -637,22 +660,18 @@ export default class Engine {
 
 		// Hushhush needs this to be first.
 		Engine.setOption('UCI_Variant', 'rps-v6');
-		if (options.nnue_location !== undefined) {
-			if (!(options.nnue_location instanceof URL)) {
-				options.nnue_location = new URL(options.nnue_location);
-			}
-			const file = await fetch(options.nnue_location);
-			if (!file.ok) {
-				console.error(Error('Failed to load NNUE.'));
-			} else {
-				Engine.#module.FS.writeFile(
-					'/rps-v6.nnue',
-					new Uint8Array(await file.arrayBuffer())
-				);
-				Engine.setOption('EvalFile', '/rps-v6.nnue');
-				Engine.setOption('Use NNUE', 'true');
-			}
+
+		if (options.nnue_location !== undefined
+				&& await Engine.#loadFile(options.nnue_location, '/rps-v6.nnue')) {
+			Engine.setOption('EvalFile', '/rps-v6.nnue');
+			Engine.setOption('Use NNUE', 'true');
 		}
+		// It's hard to pretend this is universal amongst engines.
+		if (options.policy_location !== undefined
+				&& await Engine.#loadFile(options.policy_location, 'rps-policy.rpspolicy')) {
+			Engine.setOption('RPSPolicyFile', '/rps-policy.rpspolicy');
+		}
+
     	Engine.setOption('UCI_AnalyseMode', 'true');
 		await Engine.roundtrip('isready', 'readyok');
 
