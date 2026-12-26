@@ -453,7 +453,7 @@ const menuCallback = (menu) => (e) => {
 		return;
 	}
 
-	e.currentTarget.blur();
+	// e.currentTarget.blur();
 	e.preventDefault();
 	if (current_ctxmenu === menu) {
 		clearCurrentCtxmenu();
@@ -516,9 +516,8 @@ const menuCallback = (menu) => (e) => {
 	} while (false);
 
 	updateCursorAnchor(e);
-	// Move the element so it's next when navigating with Tab.
-	menu.remove();
-	e.currentTarget.appendChild(menu);
+	// Move the menu so it's next when navigating with Tab.
+	e.currentTarget.after(menu);
 	menu.style.cssText = 'display: block;';
 };
 /** @param {Event} e */
@@ -1108,7 +1107,6 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 
 /** @param {PointerEvent} e */
 const moveCallback = (e) => {
-	e.currentTarget.blur();
 	if (e.currentTarget.getAttribute('active')) {
 		return;
 	}
@@ -1677,7 +1675,6 @@ const clearActiveIcon = () => {
  * @param {PointerEvent} e The event which caused this.
  */
 const setActiveIcon = (e) => {
-	e.currentTarget.blur();
 	// jank
 	/** @type {HTMLElement} */
 	const icon = e.currentTarget.children.item(0);
