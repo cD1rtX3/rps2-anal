@@ -453,7 +453,6 @@ const menuCallback = (menu) => (e) => {
 		return;
 	}
 
-	// e.currentTarget.blur();
 	e.preventDefault();
 	if (current_ctxmenu === menu) {
 		clearCurrentCtxmenu();
@@ -1107,6 +1106,7 @@ const navigateToMove = (variation_id, idx, don_t_animate) => {
 
 /** @param {PointerEvent} e */
 const moveCallback = (e) => {
+	e.currentTarget.blur();
 	if (e.currentTarget.getAttribute('active')) {
 		return;
 	}
