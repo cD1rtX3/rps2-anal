@@ -259,6 +259,10 @@ input[type=text], input[type=search] {
 	border: 1px solid var(--soft);
 	padding: 1px 2px;
 }
+input[type=checkbox] {
+	/* jank */
+	font-size: inherit;
+}
 input {
 	background-color: var(--crust);
 }
@@ -812,13 +816,13 @@ option:hover, option:focus-visible {
 	text-box: cap alphabetic;
 }
 
-menu.buttons {
+.buttons {
 	display: flex;
 	flex-wrap: wrap;
-	margin: -4px;
+	margin: -0.25rem -4px;
 }
-menu.buttons > * {
-	margin: 4px;
+.buttons > * {
+	margin: 0.25rem 4px;
 }
 .button {
 	display: inline-block;
@@ -831,6 +835,18 @@ menu.buttons > * {
 }
 .button:active {
 	background-color: color-mix(in xyz, var(--crust), var(--surface-sel));
+}
+.checkbox {
+	display: flex;
+	flex-direction: row;
+	flex: 1 0 0;
+	min-width: max-content;
+	justify-content: start;
+	align-items: start;
+}
+.checkbox > input {
+	margin-block-start: 0;
+	transform: translateY(calc(0.5em + 0.5lh - 100%));
 }
 
 .search-box {
@@ -852,8 +868,6 @@ menu.buttons > * {
 }
 .search-button > svg {
 	height: 1em;
-	/* jank */
-	line-height: normal;
 	/* jank */
 	transform: translateY(calc(0.5lh - 0.5em));
 }

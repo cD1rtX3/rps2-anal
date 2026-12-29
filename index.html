@@ -111,6 +111,16 @@
 						</form>
 
 						<h2>Engine</h2>
+						<form class="buttons">
+							<span class="checkbox">
+								<label for="engine-enabled">Enabled:</label>
+								<input type="checkbox" id="engine-enabled" checked>
+							</span>
+							<span class="checkbox">
+								<label for="engine-arrows">Arrows:</label>
+								<input type="checkbox" id="engine-arrows" checked>
+							</span>
+						</form>
 						<form class="engine settings-grid" id="engine-settings">
 							<label for="units">
 								<span>
@@ -136,7 +146,7 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 									</span>
 								</label>
 								<div><div class="range">
-									<input type="range" id="lines" min="1" max="5" value="3">
+									<input type="range" id="lines" min="0" max="5" value="3">
 								</div></div>
 							</div>
 							<label for="think-time">

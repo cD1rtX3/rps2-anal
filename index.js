@@ -2651,43 +2651,6 @@ const drawBestmoves = (multipv) => {
 	}).join('');
 };
 
-/**
- * @param {string} name
- * @param {number} value
- */
-const formatOption = (name, value) => {
-	switch (name) {
-		case 'think-time':
-			if (value === Infinity) {
-				return '&infin;&nbsp;s';
-			}
-			return (0.001 * value).toPrecision(2) + '&nbsp;s';
-		case 'tt-size':
-			return String(value) + '&nbsp;MB';
-		default:
-	}
-	return String(value);
-};
-/**
- * @param {string} name
- * @param {number} value
- */
-const ariaFormatOption = (name, value) => {
-	switch (name) {
-		case 'think-time':
-			if (value === Infinity) {
-				return 'Infinite';
-			}
-			return (0.001 * value).toPrecision(2).replace('.0', '')
-				+ ' second'
-				+ (value === 1000 ? '' : 's');
-		case 'tt-size':
-			return String(value) + ' megabyte' + (value === 1 ? '' : 's');
-		default:
-	}
-	throw Error('Tried to aria format non-aria option.');
-};
-
 const updateEvaluation = async () => {
 	if (!engine_loaded) {
 		return;
@@ -2726,6 +2689,43 @@ const updateEvaluation = async () => {
 
 //#endregion
 //#region Engine Options
+
+/**
+ * @param {string} name
+ * @param {number} value
+ */
+const formatOption = (name, value) => {
+	switch (name) {
+		case 'think-time':
+			if (value === Infinity) {
+				return '&infin;&nbsp;s';
+			}
+			return (0.001 * value).toPrecision(2) + '&nbsp;s';
+		case 'tt-size':
+			return String(value) + '&nbsp;MB';
+		default:
+	}
+	return String(value);
+};
+/**
+ * @param {string} name
+ * @param {number} value
+ */
+const ariaFormatOption = (name, value) => {
+	switch (name) {
+		case 'think-time':
+			if (value === Infinity) {
+				return 'Infinite';
+			}
+			return (0.001 * value).toPrecision(2).replace('.0', '')
+				+ ' second'
+				+ (value === 1000 ? '' : 's');
+		case 'tt-size':
+			return String(value) + ' megabyte' + (value === 1 ? '' : 's');
+		default:
+	}
+	throw Error('Tried to aria format non-aria option.');
+};
 
 /** @param {string} option_value */
 const inPiecesFrom = (option_value) => option_value === 'pieces';
@@ -2773,9 +2773,12 @@ const updateLines = (value, should_update) => {
 	(async () => {
 		await Engine.stopThinking();
 		try {
-			Engine.setOption('MultiPV', engine_lines);
+			const old_lines = Engine.getOptionValue('MultiPV');
+			const new_lines = Engine.setOption('MultiPV', engine_lines);
 			clearLines();
-			Engine.resumeThinking();
+			if (new_lines > old_lines) {
+				Engine.resumeThinking();
+			}
 		} catch (_) {}
 	})();
 };
@@ -2978,11 +2981,20 @@ if (Engine.hasOption('Hash')) {
 	if (max !== undefined) {
 		max = Math.min(tt_size_element.max, max);
 		tt_size_element.max = max;
-		tt_size_element.ariaValueMax
-			= String(max) + ' megabyte' + (max === 1 ? '' : 's');
+		tt_size_element.ariaValueMax = ariaFormatOption('tt-size', max);
 		if (Number(tt_size_element.value) > max) {
 			tt_size_element.value = String(max);
 			tt_size_element.ariaValueText = tt_size_element.ariaValueMax;
+		}
+	}
+	let min = Engine.getOptionMin('Hash');
+	if (min > 1) {
+		min = Math.max(tt_size_element.min, min);
+		tt_size_element.min = min;
+		tt_size_element.ariaValueMax = ariaFormatOption('tt-size', min);
+		if (Number(tt_size_element.value) < min) {
+			tt_size_element.value = String(min);
+			tt_size_element.ariaValueText = tt_size_element.ariaValueMin;
 		}
 	}
 	engine_tt_size = Engine.setOption('Hash', engine_tt_size);
@@ -2998,6 +3010,14 @@ if (Engine.hasOption('Threads')) {
 			threads_element.value = String(max);
 		}
 	}
+	let min = Engine.getOptionMin('Threads');
+	if (min > 1) {
+		min = Math.max(threads_element.min, min);
+		threads_element.min = min;
+		if (Number(threads_element.value) < min) {
+			threads_element.value = String(min);
+		}
+	}
 	engine_threads = Engine.setOption('Threads', engine_threads);
 } else {
 	document.getElementById('threads-outer').style.cssText = 'display: none;';
@@ -3011,7 +3031,8 @@ if (Engine.hasOption('MultiPV')) {
 			lines_element.value = String(max);
 		}
 	}
-	engine_lines = Engine.setOption('MultiPV', engine_lines);
+	Engine.setOption('MultiPV', engine_lines);
+	engine_lines = Math.min(max, engine_lines);
 } else {
 	document.getElementById('lines-outer').style.cssText = 'display: none;';
 }
