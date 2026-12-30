@@ -2398,6 +2398,7 @@ const getMoveAccuracy = (win_before, win_after) => (
 //#region Engine Display
 
 let engine_loaded = false;
+let engine_enabled = true;
 
 /**
  * Converts an evaluation to a string.
@@ -2652,7 +2653,7 @@ const drawBestmoves = (multipv) => {
 };
 
 const updateEvaluation = async () => {
-	if (!engine_loaded) {
+	if (!engine_loaded || !engine_enabled) {
 		return;
 	}
 	const current = current_variation[current_history_idx];
@@ -2689,6 +2690,8 @@ const updateEvaluation = async () => {
 
 //#endregion
 //#region Engine Options
+
+//
 
 /**
  * @param {string} name
@@ -2923,7 +2926,7 @@ const updateThreads = (value, should_update) => {
 				try {
 					Engine.setOption('Threads', engine_threads);
 					Engine.resumeThinking();
-				} catch (_) {}
+				} catch {}
 			})();
 		}
 	}
