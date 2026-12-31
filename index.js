@@ -2398,7 +2398,9 @@ const getMoveAccuracy = (win_before, win_after) => (
 //#region Engine Display
 
 let engine_loaded = false;
-let engine_enabled = true;
+let engine_enabled = !!getOption('engine-on');
+
+const eval_box = document.getElementById('eval-box');
 
 /**
  * Converts an evaluation to a string.
@@ -2652,10 +2654,7 @@ const drawBestmoves = (multipv) => {
 	}).join('');
 };
 
-const updateEvaluation = async () => {
-	if (!engine_loaded || !engine_enabled) {
-		return;
-	}
+const prodEngine = async () => {
 	const current = current_variation[current_history_idx];
 	if (current.eval_time !== undefined
 			&& current.eval_time >= engine_think_time
@@ -2686,12 +2685,17 @@ const updateEvaluation = async () => {
 	clearLines();
 	bestmove_element.innerHTML = '';
 	Engine.sendPosition(getFen(), current_variation[current_history_idx]);
+}
+
+const updateEvaluation = async () => {
+	if (!engine_loaded || !engine_enabled) {
+		return;
+	}
+	await prodEngine();
 };
 
 //#endregion
 //#region Engine Options
-
-//
 
 /**
  * @param {string} name
@@ -2729,6 +2733,31 @@ const ariaFormatOption = (name, value) => {
 	}
 	throw Error('Tried to aria format non-aria option.');
 };
+
+document.getElementById('engine-on').addEventListener('change', (e) => {
+	engine_enabled = e.currentTarget.checked;
+	setOption('engine-on', engine_enabled ? 'true' : '');
+	if (engine_enabled) {
+		eval_box.style.display = null;
+		updateEvaluation();
+		return;
+	}
+	eval_box.style.display = 'none';
+	bestmove_element.innerHTML = '';
+	if (engine_loaded) {
+		Engine.stopThinking();
+	}
+});
+
+document.getElementById('engine-arrows').addEventListener('change', (e) => {
+	const checked = e.currentTarget.checked;
+	setOption('engine-arrows', checked ? 'true' : '');
+	if (checked) {
+		bestmove_element.removeAttribute('class');
+	} else {
+		bestmove_element.setAttribute('class', 'hidden');
+	}
+});
 
 /** @param {string} option_value */
 const inPiecesFrom = (option_value) => option_value === 'pieces';
@@ -2777,12 +2806,12 @@ const updateLines = (value, should_update) => {
 		await Engine.stopThinking();
 		try {
 			const old_lines = Engine.getOptionValue('MultiPV');
-			const new_lines = Engine.setOption('MultiPV', engine_lines);
+			const new_lines = Engine.setOption('MultiPV', Math.max(1, engine_lines));
 			clearLines();
 			if (new_lines > old_lines) {
 				Engine.resumeThinking();
 			}
-		} catch (_) {}
+		} catch {}
 	})();
 };
 const linesListener = () => {
@@ -2954,7 +2983,7 @@ threads_element.addEventListener('pointerdown', () => {
 let engine_has_fataled = false;
 const engineFatal = (message) => {
 	engine_has_fataled = true;
-	document.getElementById('eval-box').innerHTML = '<h1 class="eval-error">'
+	eval_box.innerHTML = '<h1 class="eval-error">'
 			+ 'Failed to load engine. Try reloading the page, or check the logs.'
 		+ '</h1><hr>';
 	return message;
@@ -3091,7 +3120,9 @@ Engine.onEvalFinished = (time_spent, current) => {
 	eval_speed_element.innerHTML = 'Finished';
 };
 clearLines();
-await Engine.sendPosition(getFen(), current_variation[current_history_idx]);
+if (engine_enabled) {
+	await prodEngine();
+};
 engine_loaded = true;
 
 //#endregion

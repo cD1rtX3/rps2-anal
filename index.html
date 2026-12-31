@@ -22,8 +22,7 @@
 		<title>Intransitive Analysis</title>
 		<link rel="icon" href="./assets/favicon.ico">
 		<link rel="icon" href="./assets/favicon.svg">
-		<script>
-			'use strict';
+		<script type="module">
 			window.getSystemTheme = () => matchMedia
 					? matchMedia('(prefers-color-scheme: dark)').matches
 						? matchMedia('(prefers-contrast: less)').matches
@@ -34,13 +33,16 @@
 			window.max_threads = Math.max(1, (navigator?.hardwareConcurrency ?? 8) - 1);
 			window.getOption = (name) => {
 				const value = localStorage.getItem('/rps2-anal/:' + name);
-				if (value) {
+				if (value !== null) {
 					if (name === 'threads') {
 						return String(Math.min(max_threads, Number(value)));
 					}
 					return value;
 				}
 				switch (name) {
+					case 'engine-on':
+					case 'engine-arrows':
+						return 'true';
 					case 'think-time':
 						return '7';
 					case 'tt-size':
@@ -54,7 +56,7 @@
 				return '';
 			};
 			window.setOption = (name, value) => {
-				if (value) {
+				if (value !== undefined) {
 					localStorage.setItem('/rps2-anal/:' + name, value);
 				} else {
 					localStorage.removeItem('/rps2-anal/:' + name);
@@ -113,8 +115,8 @@
 						<h2>Engine</h2>
 						<form class="buttons">
 							<span class="checkbox">
-								<label for="engine-enabled">Enabled:</label>
-								<input type="checkbox" id="engine-enabled" checked>
+								<label for="engine-on">Enabled:</label>
+								<input type="checkbox" id="engine-on" checked>
 							</span>
 							<span class="checkbox">
 								<label for="engine-arrows">Arrows:</label>
@@ -302,6 +304,14 @@ Intransitive piece. One piece is worth about 5.4 pawns."
 			}
 			document.getElementById('arrowheads').innerHTML = markers;
 
+			const engine_on = !!getOption('engine-on');
+			document.getElementById('engine-on').checked = engine_on;
+			document.getElementById('eval-box').style.display = engine_on ? null : 'none';
+			const engine_arrows = !!getOption('engine-arrows');
+			document.getElementById('engine-arrows').checked = engine_arrows;
+			if (!engine_arrows) {
+				document.getElementById('bestmove').setAttribute('class', 'hidden');
+			}
 			document.getElementById('theme').value = getOption('theme');
 			document.getElementById('units').value = getOption('units');
 			document.getElementById('lines').value = getOption('lines');

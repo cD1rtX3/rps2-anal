@@ -276,6 +276,10 @@ a:visited {
 	outline-color: var(--text);
 }
 
+.hidden {
+	visibility: hidden;
+}
+
 .tab-nav {
 	position: absolute;
 	top: 8px;
