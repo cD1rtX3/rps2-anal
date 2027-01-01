@@ -951,13 +951,14 @@ option:hover, option:focus-visible {
 		max-width: min(60ch, calc(var(--size) - 16px));
 	}
 }
+/* Portrait mode. */
 @media not ((width >= 100vh) and (width >= 51em)) {
 	html {
-		--size: min(max(66.7vh, 18em), calc(100vw - 2em));
+		--size: min(max(66.7vh, 3in), calc(100vw - 16px));
 	}
-	@supports (width: round(min(max(66.7vh, 18em), calc(100vw - 2em)), 1px)) {
+	@supports (width: round(1px, 1px)) {
 		html {
-			--size: round(min(max(66.7vh, 18em), calc(100vw - 2em)), 1px);
+			--size: round(min(max(66.7vh, 3in), calc(100vw - 16px)), 1px);
 		}
 	}
 	#board, .arrows-outer {
