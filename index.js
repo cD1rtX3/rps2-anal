@@ -3122,7 +3122,7 @@ Engine.onEvalFinished = (time_spent, current) => {
 clearLines();
 if (engine_enabled) {
 	await prodEngine();
-};
+}
 engine_loaded = true;
 
 //#endregion
