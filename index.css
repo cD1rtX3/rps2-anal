@@ -842,7 +842,7 @@ option:hover, option:focus-visible {
 	background-color: var(--surface-sel);
 }
 .button:active {
-	background-color: color-mix(in xyz, var(--crust), var(--surface-sel));
+	background-color: color-mix(in xyz, var(--surface-sel), var(--crust));
 }
 .checkbox {
 	display: flex;
