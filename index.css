@@ -12,11 +12,12 @@
 	--soft: #8c8fa1;
 	--red: #e64553;
 	--crust-red: #ffd4d2;
-	--blue: #209fb5;
-	--crust-blue: #cce6ec;
+	--blue: #005e8d;
+	--crust-blue: #d6e2eb;
+	/* color-0 @ 25.3% over crust */
 	--previous: #decbcb;
 	--previous-red: #f7c1bb;
-	--previous-blue: #d4cfce;
+	--previous-blue: #daccce;
 	--color-0: #dc8a78;
 	--color-1: #d20f39;
 	--color-2: #40a02b;
@@ -42,11 +43,12 @@
 	--soft: #838ba7;
 	--red: #ea999c;
 	--crust-red: #362021;
-	--blue: #85c1dc;
-	--crust-blue: #192a31;
+	--blue: #49849d;
+	--crust-blue: #142a34;
+	/* color-0 @ 18.3% over crust */
 	--previous: #44424e;
 	--previous-red: #553d3d;
-	--previous-blue: #3c464b;
+	--previous-blue: #39464e;
 	--color-0: #f2d5cf;
 	--color-1: #e78284;
 	--color-2: #a6d189;
@@ -72,11 +74,12 @@
 	--soft: #8087a2;
 	--red: #ee99a0;
 	--crust-red: #261516;
-	--blue: #7dc4e4;
-	--crust-blue: #0e1d23;
+	--blue: #3f86a5;
+	--crust-blue: #091d26;
+	/* color-0 @ 17.4% over crust */
 	--previous: #383641;
 	--previous-red: #453232;
-	--previous-blue: #303a3e;
+	--previous-blue: #2d3a41;
 	--color-0: #f4dbd6;
 	--color-1: #ed8796;
 	--color-2: #a6da95;
@@ -102,11 +105,12 @@
 	--soft: #7f849c;
 	--red: #eba0ac;
 	--crust-red: #1a0e10;
-	--blue: #74c7ec;
-	--crust-blue: #07141a;
+	--blue: #348aad;
+	--crust-blue: #03151c;
+	/* color-0 @ 14% over crust */
 	--previous: #2b2932;
 	--previous-red: #342627;
-	--previous-blue: #222c31;
+	--previous-blue: #1f2d33;
 	--color-0: #f5e0dc;
 	--color-1: #f38ba8;
 	--color-2: #a6e3a1;
